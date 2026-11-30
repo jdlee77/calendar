@@ -118,6 +118,9 @@ button{cursor:pointer}
 .dow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));background:var(--accent);color:var(--accent-ink);border:1px solid var(--accent)}
 .dow span{font-size:9.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;text-align:center;padding:3px 0}
 .cells{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-left:1px solid var(--line);border-top:1px solid var(--line)}
+.year.wk .dow,.year.wk .cells{grid-template-columns:20px repeat(7,minmax(0,1fr))}
+.dow .wkh{font-size:8px;opacity:.8}
+.wkn{display:flex;align-items:flex-start;justify-content:center;padding-top:4px;font-size:9.5px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--line-soft)}
 .cell{min-height:74px;border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--paper);
   padding:3px 3px 3px 4px;text-align:left;display:flex;flex-direction:column;gap:2px;position:relative;min-width:0;overflow:hidden}
 .cell.pad{background:transparent;border-color:var(--line-soft);cursor:default}
@@ -347,6 +350,8 @@ input[type=number]{border:1px solid var(--line);border-radius:7px;background:var
       <span class="note">Events keep their own time zone; times are shown converted to this one.</span></div>
     <div class="field"><span class="lbl">Week starts on</span>
       <div class="seg"><label><input type="radio" name="ws" value="0" checked><span>Sunday</span></label><label><input type="radio" name="ws" value="1"><span>Monday</span></label></div></div>
+    <label class="check"><input type="checkbox" id="sWeekNums"> Show week numbers</label>
+    <span class="note">Weeks starting Sunday: week 1 is the week with January 1. Weeks starting Monday: ISO 8601 weeks, as used in Europe.</span>
     <hr>
     <h3 id="typesH">Event types</h3>
     <label class="check"><input type="checkbox" id="sTypeShade"> Shade days on the year view by event type</label>
@@ -469,6 +474,7 @@ input[type=number]{border:1px solid var(--line);border-radius:7px;background:var
     <fieldset class="group"><legend>Options</legend>
       <label class="check"><input type="checkbox" id="xEvTitles" checked> Show event titles on the year page</label>
       <label class="check"><input type="checkbox" id="xTypeShade"> Shade days by event type</label>
+      <label class="check"><input type="checkbox" id="xWeekNums"> Show week numbers</label>
       <label class="check"><input type="checkbox" id="xGray"> Black and white (saves color ink)</label>
       <label class="check"><input type="checkbox" id="xBookmarks" checked> Add a bookmark list of months and days</label>
       <div class="field"><span class="lbl">Calendar text size</span>
@@ -494,6 +500,18 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const WEEKDAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+// Week number of the week holding date d. Monday week start: ISO 8601 (week 1 holds the first Thursday).
+// Sunday week start: week 1 is the week holding January 1, so a late-December week can be week 1 of the next year.
+function weekNumber(d, ws) {
+  const day = (y, m, dd) => Date.UTC(y, m, dd) / 864e5, Y = d.getFullYear(), M = d.getMonth(), D = d.getDate();
+  if (ws === 1) {
+    const thu = day(Y, M, D + 3 - (d.getDay() + 6) % 7), ty = new Date(thu * 864e5).getUTCFullYear();
+    return 1 + Math.floor((thu - day(ty, 0, 1)) / 7);
+  }
+  const sun = day(Y, M, D - d.getDay()), ny = new Date((sun + 6) * 864e5).getUTCFullYear();
+  const jan1 = day(ny, 0, 1), first = jan1 - new Date(jan1 * 864e5).getUTCDay();
+  return 1 + Math.round((sun - first) / 7);
+}
 const HOL_PRESETS = ['#3a78b8','#2a9d8f','#6a8fd0','#8e6bbf','#d08a3a','#c45b72'];
 const toMin = t => { if (!t) return null; const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 const fmtTime = t => { const m = toMin(t); if (m == null) return ''; let h = Math.floor(m / 60), mm = m % 60; const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return mm ? `${h}:${pad(mm)}${ap}` : `${h}${ap}`; };
@@ -546,7 +564,7 @@ function normalizePrefs(p) {
   delete out.holSet;
   return out;
 }
-const DEFAULT_PREFS = { hol: makeHol('OR'), holColor: '#3a78b8', holStr: 30, weekend: true, weekStart: 0, displayTz: '', types: DEFAULT_TYPES, typeShade: true, typeStr: 30 };
+const DEFAULT_PREFS = { hol: makeHol('OR'), holColor: '#3a78b8', holStr: 30, weekend: true, weekStart: 0, weekNums: false, displayTz: '', types: DEFAULT_TYPES, typeShade: true, typeStr: 30 };
 // an event's type; older events saved before types existed are matched by their color
 const typeOf = e => S.prefs.types.find(t => t.id === e.type) || (e.type ? null : S.prefs.types.find(t => t.color === e.color)) || null;
 const evColor = e => typeOf(e)?.color || e.color || '#5a6878';
@@ -748,13 +766,15 @@ function renderLegend() {
 /* ---------- year view ---------- */
 function renderYear() {
   const y = S.year, hol = holidays(y), ev = byDate(), ws = S.prefs.weekStart, today = fmt(new Date());
-  const dowHTML = Array.from({ length: 7 }, (_, i) => `<span>${DOW[(i + ws) % 7]}</span>`).join('');
+  const wk = !!S.prefs.weekNums;
+  const dowHTML = (wk ? '<span class="wkh" title="Week number">Wk</span>' : '') + Array.from({ length: 7 }, (_, i) => `<span>${DOW[(i + ws) % 7]}</span>`).join('');
   let html = '';
   for (let m = 0; m < 12; m++) {
     const days = new Date(y, m + 1, 0).getDate(), lead = (new Date(y, m, 1).getDay() - ws + 7) % 7, weeks = Math.ceil((lead + days) / 7);
     let cells = '';
     for (let i = 0; i < weeks * 7; i++) {
       const d = i - lead + 1;
+      if (wk && i % 7 === 0) { const n = weekNumber(new Date(y, m, d), ws); cells += `<div class="wkn" title="Week ${n}" aria-hidden="true">${n}</div>`; }
       if (d < 1 || d > days) { cells += '<div class="cell pad"></div>'; continue; }
       const k = key(y, m, d), wd = new Date(y, m, d).getDay(), h = hol.get(k), list = ev[k] || [];
       const cls = ['cell'];
@@ -776,6 +796,7 @@ function renderYear() {
     html += `<section class="month"><h2>${MONTHS[m]}</h2><div class="dow">${dowHTML}</div><div class="cells">${cells}</div></section>`;
   }
   $('#yearGrid').innerHTML = html;
+  $('#yearGrid').classList.toggle('wk', wk);
   $('#yTitle').textContent = y;
   renderYearAlert();
 }
@@ -803,7 +824,7 @@ const HOUR_PX = 52;
 function renderDay() {
   const k = S.day, d = parse(k), h = holidays(d.getFullYear()).get(k);
   $('#yTitle').textContent = d.getFullYear();
-  $('#dWeekday').textContent = WEEKDAYS[d.getDay()];
+  $('#dWeekday').textContent = WEEKDAYS[d.getDay()] + (S.prefs.weekNums ? ` · Week ${weekNumber(d, S.prefs.weekStart)}` : '');
   $('#dDate').textContent = `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
   $('#dHol').hidden = !h; if (h) $('#dHol').textContent = h.name;
   const list = eventsOn(k), all = list.filter(e => e.allDay), timed = list.filter(e => !e.allDay);
@@ -1026,6 +1047,7 @@ function syncSettingsUI() {
   if (!$('#sDispTz').options.length) $('#sDispTz').innerHTML = tzOptions();
   $('#sDispTz').value = displayTz();
   $$('input[name=ws]').forEach(i => i.checked = +i.value === S.prefs.weekStart);
+  $('#sWeekNums').checked = !!S.prefs.weekNums;
   $$('#sPresets input').forEach(i => i.checked = i.value === S.prefs.holColor);
   $('#sTypeShade').checked = S.prefs.typeShade; $('#sTStr').value = S.prefs.typeStr; $('#sTStrVal').textContent = S.prefs.typeStr + '%';
   if (!$('#sTypes').contains(document.activeElement)) renderTypesEditor();
@@ -1299,16 +1321,25 @@ function buildPDF(o) {
     link(cx, cy, cw, ch, dayPage[k] || c.fallback);
   }
 
-  function monthGrid(x0, y0, mw, mh, m, c) {
+  function monthGrid(gx0, y0, gw, mh, m, c) {
+    // week numbers take a narrow gutter on the left; the day boxes share what's left
+    const wkW = o.weekNums ? Math.max(gw * .055, c.dowSz * 1.9) : 0, x0 = gx0 + wkW, mw = gw - wkW;
     const cw = mw / 7, bandH = c.bandH;
-    F(ACC); doc.rect(x0, y0, mw, bandH, 'F');
+    F(ACC); doc.rect(gx0, y0, gw, bandH, 'F');
     doc.setFont('helvetica', 'bold'); doc.setFontSize(c.dowSz); T(WHITE);
+    if (wkW) { doc.setFontSize(c.dowSz * .8); doc.text('WK', gx0 + wkW / 2, y0 + bandH * .68, { align: 'center' }); doc.setFontSize(c.dowSz); }
     const longDow = c.longDow && doc.getTextWidth('WEDNESDAY') < cw * .9;
     for (let i = 0; i < 7; i++) doc.text((longDow ? WEEKDAYS : DOW)[(i + ws) % 7].toUpperCase(), x0 + cw * i + cw / 2, y0 + bandH * .68, { align: 'center' });
     const days = new Date(y, m + 1, 0).getDate(), lead = (new Date(y, m, 1).getDay() - ws + 7) % 7, weeks = Math.ceil((lead + days) / 7);
     const cTop = y0 + bandH, ch = (mh - bandH) / weeks;
     const sz = cellText(cw, ch, c.ratios), cfg = { ...c, ...sz, pd: Math.max(1.5, Math.min(cw, ch) * .05), times: c.times || cw >= 100 };
     doc.setLineWidth(c.lw);
+    if (wkW) for (let r = 0; r < weeks; r++) {
+      const ry = cTop + r * ch, n = String(weekNumber(new Date(y, m, 1 - lead + r * 7), ws));
+      F(WE); D(LINE); doc.rect(gx0, ry, wkW, ch, 'FD');
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(Math.min(cfg.numSz * .85, wkW * .5)); T(MUT);
+      doc.text(n, gx0 + wkW / 2, ry + cfg.pd + cfg.numSz * .8, { align: 'center' });
+    }
     for (let i = 0; i < weeks * 7; i++) {
       const d = i - lead + 1, cx = x0 + (i % 7) * cw, cy = cTop + Math.floor(i / 7) * ch;
       if (d < 1 || d > days) { D(SOFT); doc.rect(cx, cy, cw, ch, 'S'); continue; }
@@ -1383,7 +1414,7 @@ function buildPDF(o) {
     if (prev) navLink(`< Prev: ${shortDate(prev)}`, rx, ny, dayPage[prev], 'right');
     const top = M + 30 * s;
     doc.setFont('helvetica', 'bold'); doc.setFontSize(10 * s); T(MUT); doc.setCharSpace(2 * s);
-    doc.text(WEEKDAYS[d.getDay()].toUpperCase(), L, top); doc.setCharSpace(0);
+    doc.text((WEEKDAYS[d.getDay()] + (o.weekNums ? ` · Week ${weekNumber(d, ws)}` : '')).toUpperCase(), L, top); doc.setCharSpace(0);
     doc.setFontSize(32 * s); T(INK);
     doc.text(`${MONTHS[m]} ${d.getDate()}, ${y}`, L, top + 32 * s);
     let cy = top + 44 * s;
@@ -1399,6 +1430,10 @@ function buildPDF(o) {
     link(mx, my - 9 * s, mcw * 7, 12 * s, monthPage[m]);
     doc.setFontSize(6.5 * s); T(MUT);
     for (let i = 0; i < 7; i++) doc.text(DOW[(i + ws) % 7][0], mx + mcw * i + mcw / 2, my + 11 * s, { align: 'center' });
+    if (o.weekNums) {
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(6 * s); T(MUT);
+      for (let r = 0; r * 7 < mlead + mdays; r++) doc.text(String(weekNumber(new Date(y, m, 1 - mlead + r * 7), ws)), mx - 3 * s, my + 14 * s + r * mch + mch * .68, { align: 'right' });
+    }
     for (let dd = 1; dd <= mdays; dd++) {
       const i = mlead + dd - 1, bx = mx + (i % 7) * mcw, by = my + 14 * s + Math.floor(i / 7) * mch, kk = key(y, m, dd), hk = hol.get(kk);
       if (kk === k) { F(ACC); doc.rect(bx + 1, by + 1, mcw - 2, mch - 2, 'F'); T(WHITE); }
@@ -1638,7 +1673,7 @@ $('#cfList').addEventListener('click', async e => {
   if (act === 'keep') await keepOccurrence(o); else await moveOccurrence(o, act);
   renderConflicts(); render();
 });
-$('#openExport').onclick = () => { $('#xMsg').textContent = ''; $('#xTypeShade').checked = S.prefs.typeShade; updateExportUI(); open('export'); };
+$('#openExport').onclick = () => { $('#xMsg').textContent = ''; $('#xTypeShade').checked = S.prefs.typeShade; $('#xWeekNums').checked = !!S.prefs.weekNums; updateExportUI(); open('export'); };
 $$('.scrim').forEach(s => { s.addEventListener('click', e => { if (e.target === s) s.hidden = true; }); s.querySelector('.close').onclick = () => s.hidden = true; });
 
 $('#sHolColor').oninput = e => setPref({ holColor: e.target.value });
@@ -1647,6 +1682,7 @@ $('#sStr').oninput = e => setPref({ holStr: +e.target.value });
 $('#sWeekend').onchange = e => setPref({ weekend: e.target.checked });
 $('#sDispTz').onchange = e => setPref({ displayTz: e.target.value === LOCAL_TZ ? '' : e.target.value });
 $('#sTypeShade').onchange = e => setPref({ typeShade: e.target.checked });
+$('#sWeekNums').onchange = e => setPref({ weekNums: e.target.checked });
 $('#sHolShow').onchange = e => setHol({ show: e.target.checked });
 $('#sHolLabel').oninput = e => setHol({ label: e.target.value.trim() });
 $('#sHolObs').onchange = e => setHol({ observe: e.target.value });
@@ -1725,13 +1761,13 @@ function readExport() {
   let from = +$('#xFrom').value, to = +$('#xTo').value; if (from > to) [from, to] = [to, from];
   return { year: $('#xYear').checked, months: $('#xMonths').checked, days: $('#xDays').value, dayLayout: $('#xDayLayout').value, from, to,
     size: $('#xSize').value, cw: parseFloat($('#xCW').value), ch: parseFloat($('#xCH').value), cu: $('#xCU').value,
-    orient: radioVal('xo'), margin: radioVal('xm'), textSize: radioVal('xt') || 'standard', evTitles: $('#xEvTitles').checked, typeShade: $('#xTypeShade').checked, gray: $('#xGray').checked, bookmarks: $('#xBookmarks').checked };
+    orient: radioVal('xo'), margin: radioVal('xm'), textSize: radioVal('xt') || 'standard', evTitles: $('#xEvTitles').checked, typeShade: $('#xTypeShade').checked, weekNums: $('#xWeekNums').checked, gray: $('#xGray').checked, bookmarks: $('#xBookmarks').checked };
 }
 function writeExport(o) {
   $('#xYear').checked = o.year; $('#xMonths').checked = o.months; $('#xDays').value = o.days; $('#xDayLayout').value = o.dayLayout;
   $('#xFrom').value = o.from; $('#xTo').value = o.to; if (PAPER[o.size] || o.size === 'custom') $('#xSize').value = o.size;
   $('#xCW').value = o.cw; $('#xCH').value = o.ch; $('#xCU').value = o.cu;
-  setRadio('xo', o.orient); setRadio('xm', o.margin); setRadio('xt', o.textSize || 'standard'); $('#xEvTitles').checked = o.evTitles; $('#xTypeShade').checked = o.typeShade !== false; $('#xGray').checked = o.gray; $('#xBookmarks').checked = o.bookmarks;
+  setRadio('xo', o.orient); setRadio('xm', o.margin); setRadio('xt', o.textSize || 'standard'); $('#xEvTitles').checked = o.evTitles; $('#xTypeShade').checked = o.typeShade !== false; $('#xWeekNums').checked = !!o.weekNums; $('#xGray').checked = o.gray; $('#xBookmarks').checked = o.bookmarks;
 }
 function matchPreset() {
   const o = readExport(), full = o.from === 0 && o.to === 11;
