@@ -347,6 +347,8 @@ input[type=number]{border:1px solid var(--line);border-radius:7px;background:var
       <span class="note">Events keep their own time zone; times are shown converted to this one.</span></div>
     <div class="field"><span class="lbl">Week starts on</span>
       <div class="seg"><label><input type="radio" name="ws" value="0" checked><span>Sunday</span></label><label><input type="radio" name="ws" value="1"><span>Monday</span></label></div></div>
+    <div class="field"><label class="lbl" for="sYearStart">Year starts in</label><select id="sYearStart"></select>
+      <span class="note">Pick September for a school year (Sep–Aug) or another month for a fiscal year. The year view, PDFs and exports then run from this month for 12 months.</span></div>
     <hr>
     <h3 id="typesH">Event types</h3>
     <label class="check"><input type="checkbox" id="sTypeShade"> Shade days on the year view by event type</label>
@@ -451,7 +453,7 @@ input[type=number]{border:1px solid var(--line);border-radius:7px;background:var
       <label class="field"><span>Day page layout</span>
         <select id="xDayLayout"><option value="hourly">Hourly schedule, top priorities and notes</option><option value="agenda">Event list and lined notes</option></select></label>
       <div class="row"><label class="field"><span>From</span><select id="xFrom"></select></label><label class="field"><span>Through</span><select id="xTo"></select></label></div>
-      <p class="note" style="margin:0">Month and day pages cover these months. The year page always shows all 12.</p>
+      <p class="note" style="margin:0">Month and day pages cover these months of the planner year. The year page always shows all 12.</p>
     </fieldset>
     <fieldset class="group"><legend>Paper</legend>
       <label class="field"><span>Paper size</span><select id="xSize"></select></label>
@@ -546,7 +548,7 @@ function normalizePrefs(p) {
   delete out.holSet;
   return out;
 }
-const DEFAULT_PREFS = { hol: makeHol('OR'), holColor: '#3a78b8', holStr: 30, weekend: true, weekStart: 0, displayTz: '', types: DEFAULT_TYPES, typeShade: true, typeStr: 30 };
+const DEFAULT_PREFS = { hol: makeHol('OR'), holColor: '#3a78b8', holStr: 30, weekend: true, weekStart: 0, yearStart: 0, displayTz: '', types: DEFAULT_TYPES, typeShade: true, typeStr: 30 };
 // an event's type; older events saved before types existed are matched by their color
 const typeOf = e => S.prefs.types.find(t => t.id === e.type) || (e.type ? null : S.prefs.types.find(t => t.color === e.color)) || null;
 const evColor = e => typeOf(e)?.color || e.color || '#5a6878';
@@ -554,9 +556,37 @@ const rgba = (hex, a) => { const [r, g, b] = hexRgb(hex); return `rgba(${r},${g}
 // shaded types present on a day, in the order of the types list
 const shadedTypes = list => S.prefs.typeShade ? S.prefs.types.filter(t => t.shade && list.some(e => typeOf(e)?.id === t.id)) : [];
 const LOCAL_TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } })();
-// opens on the current year, or on next year from October onward
-const START_YEAR = (() => { const t = new Date(); return t.getMonth() >= 9 ? t.getFullYear() + 1 : t.getFullYear(); })();
-const S = { year: START_YEAR, events: {}, prefs: { ...DEFAULT_PREFS }, day: null, editId: null };
+const S = { year: new Date().getFullYear(), events: {}, prefs: { ...DEFAULT_PREFS }, day: null, editId: null };
+
+/* ---------- planner year ----------
+   A planner year is 12 months starting in the "Year starts in" month (prefs.yearStart, 0 = January).
+   It is named by the calendar year it starts in: with September, planner year 2026 is Sep 1 2026 to Aug 31 2027. */
+const ys = () => S.prefs.yearStart || 0;
+// the i-th month (0-11) of planner year y, as a calendar year and month
+const pMonth = (y, i) => { const t = ys() + i; return { y: y + Math.floor(t / 12), m: t % 12 }; };
+const pRange = (y = S.year) => [key(y, ys(), 1), addDays(key(y + 1, ys(), 1), -1)];
+const pYearOf = k => +k.slice(5, 7) - 1 >= ys() ? +k.slice(0, 4) : +k.slice(0, 4) - 1;
+const pIndex = k => (+k.slice(5, 7) - 1 - ys() + 12) % 12;
+// "2026", or "2026–27" for a split year ("2099–2100" across a century); sep '-' for file names
+const pLabel = (y = S.year, sep = '–') => !ys() ? String(y) : `${y}${sep}${(y + 1) % 100 ? String((y + 1) % 100).padStart(2, '0') : y + 1}`;
+// opens on the planner year that holds the date three months from now (with January: next year from October)
+const startYear = () => { const t = new Date(); return pYearOf(fmt(new Date(t.getFullYear(), t.getMonth() + 3, 1))); };
+// holidays shown in planner year y: from both calendar years it touches
+function pHolidays(y = S.year) {
+  if (!ys()) return holidays(y);
+  const [a, b] = pRange(y), map = new Map();
+  for (const hy of [y, y + 1]) for (const [k, h] of holidays(hy)) if (k >= a && k <= b) map.set(k, h);
+  return map;
+}
+// the date a holiday rule lands on inside planner year y, or null
+function ruleInPY(r, y = S.year) {
+  const [a, b] = pRange(y);
+  for (const cy of [y, y + 1]) {
+    if (r.type !== 'date' && r.since && cy < r.since) continue;
+    const d = ruleDate(r, cy); if (d && fmt(d) >= a && fmt(d) <= b) return d;
+  }
+  return null;
+}
 const LS_KEY = 'yearplanner.v1';
 function lsRead() { try { return JSON.parse(localStorage.getItem(LS_KEY) || 'null'); } catch { return null; } }
 function lsWrite() { try { localStorage.setItem(LS_KEY, JSON.stringify({ events: S.events, prefs: S.prefs })); } catch {} }
@@ -691,9 +721,9 @@ function expandEvent(e, fromKey, toKey) {
 const sortOcc = list => list.sort((a, b) => (a.allDay === b.allDay ? 0 : a.allDay ? -1 : 1) || (toMin(a.start) ?? 0) - (toMin(b.start) ?? 0) || a.title.localeCompare(b.title));
 const expandAll = (fromKey, toKey) => Object.values(S.events).flatMap(e => expandEvent(e, fromKey, toKey));
 function eventsOn(k) { return sortOcc(expandAll(k, k)); }
-function byDate(y = S.year) { const m = {}; for (const o of expandAll(`${y}-01-01`, `${y}-12-31`)) (m[o.date] ||= []).push(o); for (const k in m) sortOcc(m[k]); return m; }
+function byDate(y = S.year) { const m = {}; for (const o of expandAll(...pRange(y))) (m[o.date] ||= []).push(o); for (const k in m) sortOcc(m[k]); return m; }
 const conflictOf = o => o.holiday && !o.acked;
-function yearConflicts(y = S.year) { return expandAll(`${y}-01-01`, `${y}-12-31`).filter(conflictOf).sort((a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || '')); }
+function yearConflicts(y = S.year) { return expandAll(...pRange(y)).filter(conflictOf).sort((a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || '')); }
 
 /* repeat rule text */
 const WD_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -747,10 +777,11 @@ function renderLegend() {
 
 /* ---------- year view ---------- */
 function renderYear() {
-  const y = S.year, hol = holidays(y), ev = byDate(), ws = S.prefs.weekStart, today = fmt(new Date());
+  const hol = pHolidays(), ev = byDate(), ws = S.prefs.weekStart, today = fmt(new Date());
   const dowHTML = Array.from({ length: 7 }, (_, i) => `<span>${DOW[(i + ws) % 7]}</span>`).join('');
   let html = '';
-  for (let m = 0; m < 12; m++) {
+  for (let i = 0; i < 12; i++) {
+    const { y, m } = pMonth(S.year, i);
     const days = new Date(y, m + 1, 0).getDate(), lead = (new Date(y, m, 1).getDay() - ws + 7) % 7, weeks = Math.ceil((lead + days) / 7);
     let cells = '';
     for (let i = 0; i < weeks * 7; i++) {
@@ -773,20 +804,20 @@ function renderYear() {
       const label = `${WEEKDAYS[wd]}, ${MONTHS[m]} ${d}${h ? ', ' + h.name : ''}${list.length ? `, ${list.length} event${list.length > 1 ? 's' : ''}` : ''}${conf ? `, ${conf} on a holiday` : ''}`;
       cells += `<button class="${cls.join(' ')}" data-date="${k}" aria-label="${esc(label)}"${bg}><span class="n">${d}</span>${shown}${more}${h ? `<span class="hname">${esc(h.name)}</span>` : ''}</button>`;
     }
-    html += `<section class="month"><h2>${MONTHS[m]}</h2><div class="dow">${dowHTML}</div><div class="cells">${cells}</div></section>`;
+    html += `<section class="month"><h2>${MONTHS[m]}${ys() && (i === 0 || m === 0) ? ' ' + y : ''}</h2><div class="dow">${dowHTML}</div><div class="cells">${cells}</div></section>`;
   }
   $('#yearGrid').innerHTML = html;
-  $('#yTitle').textContent = y;
+  $('#yTitle').textContent = pLabel();
   renderYearAlert();
 }
 function renderYearAlert() {
   const n = S.day ? 0 : yearConflicts().length, el = $('#yearAlert');
   el.hidden = !n;
-  if (n) el.innerHTML = `<span>⚠ ${n === 1 ? '1 event falls' : `${n} events fall`} on a holiday in ${S.year}.</span><button class="btn" type="button" id="reviewConflicts">Review</button>`;
+  if (n) el.innerHTML = `<span>⚠ ${n === 1 ? '1 event falls' : `${n} events fall`} on a holiday in ${pLabel()}.</span><button class="btn" type="button" id="reviewConflicts">Review</button>`;
 }
 function renderConflicts() {
   const list = yearConflicts(), box = $('#cfList');
-  $('#cfIntro').textContent = list.length ? `These events are on a holiday in ${S.year}. Move each one to the workday before or after, keep it where it is, or open it to make other changes.` : `No events fall on a holiday in ${S.year}.`;
+  $('#cfIntro').textContent = list.length ? `These events are on a holiday in ${pLabel()}. Move each one to the workday before or after, keep it where it is, or open it to make other changes.` : `No events fall on a holiday in ${pLabel()}.`;
   box.innerHTML = list.map(o => {
     const before = workdayFrom(o.date, -1), after = workdayFrom(o.date, 1), dd = parse(o.date);
     const when = o.allDay ? 'All day' : `${fmtTime(o.start)}${o.end ? '–' + fmtTime(o.end) : ''}`;
@@ -950,14 +981,14 @@ function route() {
   if ((m = h.match(/^day-(\d{4})-(\d{2})-(\d{2})$/))) {
     const k = `${m[1]}-${m[2]}-${m[3]}`;
     if (S.day !== k) { S.day = k; fillForm(null); }
-    S.year = +m[1];
+    S.year = pYearOf(k);
     $('#yearView').hidden = true; $('#dayView').hidden = false; $('#yearNav').hidden = true; $('#yearAlert').hidden = true;
     $('#viewSub').textContent = 'Day view';
     renderDay();
     const tl = $('#timeline'); if (!tl.dataset.scrolled) { tl.scrollTop = 7 * HOUR_PX; tl.dataset.scrolled = 1; }
   } else {
     if ((m = h.match(/^year-(\d{4})$/))) S.year = +m[1];
-    else if (h === '' || h === 'year') S.year = START_YEAR;
+    else if (h === '' || h === 'year') S.year = startYear();
     syncYearPick();
     S.day = null; $('#timeline').dataset.scrolled = '';
     $('#yearView').hidden = false; $('#dayView').hidden = true; $('#yearNav').hidden = false;
@@ -969,13 +1000,13 @@ const go = h => { if (location.hash === '#' + h) route(); else location.hash = h
 const yearHash = y => 'year-' + y;
 function syncYearPick() {
   const sel = $('#yearPick'), lo = Math.min(2020, S.year - 10), hi = Math.max(2060, S.year + 10);
-  if (+sel.dataset.lo !== lo || +sel.dataset.hi !== hi) {
-    sel.innerHTML = Array.from({ length: hi - lo + 1 }, (_, i) => `<option value="${lo + i}">${lo + i}</option>`).join('');
-    sel.dataset.lo = lo; sel.dataset.hi = hi;
+  if (+sel.dataset.lo !== lo || +sel.dataset.hi !== hi || +sel.dataset.ys !== ys()) {
+    sel.innerHTML = Array.from({ length: hi - lo + 1 }, (_, i) => `<option value="${lo + i}">${pLabel(lo + i)}</option>`).join('');
+    sel.dataset.lo = lo; sel.dataset.hi = hi; sel.dataset.ys = ys();
   }
   sel.value = S.year;
 }
-function render() { applyPrefs(); S.day ? renderDay() : renderYear(); }
+function render() { applyPrefs(); if (S.day) renderDay(); else { syncYearPick(); renderYear(); } }
 
 /* ---------- storage ---------- */
 let coll = null;
@@ -1026,6 +1057,7 @@ function syncSettingsUI() {
   if (!$('#sDispTz').options.length) $('#sDispTz').innerHTML = tzOptions();
   $('#sDispTz').value = displayTz();
   $$('input[name=ws]').forEach(i => i.checked = +i.value === S.prefs.weekStart);
+  $('#sYearStart').value = ys(); syncMonthRange();
   $$('#sPresets input').forEach(i => i.checked = i.value === S.prefs.holColor);
   $('#sTypeShade').checked = S.prefs.typeShade; $('#sTStr').value = S.prefs.typeStr; $('#sTStrVal').textContent = S.prefs.typeStr + '%';
   if (!$('#sTypes').contains(document.activeElement)) renderTypesEditor();
@@ -1073,12 +1105,12 @@ function syncHolidayUI() {
 }
 function renderHolList() {
   const y = S.year, H = S.prefs.hol;
-  $('#sHolYear').textContent = y;
-  const rows = H.list.map(r => ({ r, d: (!r.since || y >= r.since) ? ruleDate(r, y) : null })).sort((p, q) => (p.d ? p.d.getTime() : 9e15) - (q.d ? q.d.getTime() : 9e15));
-  const obsOf = new Map(); for (const [k, h] of holidays(y)) if (h.observed) obsOf.set(h.name.replace(/ \(observed\)$/, ''), k);
+  $('#sHolYear').textContent = pLabel(y);
+  const rows = H.list.map(r => ({ r, d: ruleInPY(r, y) })).sort((p, q) => (p.d ? p.d.getTime() : 9e15) - (q.d ? q.d.getTime() : 9e15));
+  const obsOf = new Map(); for (const [k, h] of pHolidays(y)) if (h.observed) obsOf.set(h.name.replace(/ \(observed\)$/, ''), k);
   const html = rows.map(({ r, d }) => {
-    const when = d && d.getFullYear() === y ? `${DOW[d.getDay()]}, ${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}` : `Not in ${y}`;
-    const ob = r.on && H.show && obsOf.has(r.name) ? ` · observed ${fmtShort(obsOf.get(r.name)).replace(/, \d{4}$/, '')}` : '';
+    const when = d ? `${DOW[d.getDay()]}, ${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}${ys() ? ', ' + d.getFullYear() : ''}` : `Not in ${pLabel(y)}`;
+    const ob = r.on && H.show && obsOf.has(r.name) ? ` · observed ${ys() ? fmtShort(obsOf.get(r.name)) : fmtShort(obsOf.get(r.name)).replace(/, \d{4}$/, '')}` : '';
     const row = `<div class="hrow ${r.on ? '' : 'off'}" data-id="${esc(r.id)}">
       <input type="checkbox" data-f="on" ${r.on ? 'checked' : ''} aria-label="Include ${esc(r.name)}">
       <div class="hmain"><b>${esc(r.name)}</b><small>${esc(when + ob)} · ${esc(ruleText(r))}</small></div>
@@ -1102,7 +1134,7 @@ function holForm(r) {
     <div class="row" data-for="before"><label class="field"><span>Weekday</span><select id="hWdB">${wOpts}</select></label></div>
     <div class="row" data-for="fixed nth before"><label class="field"><span>Month</span><select id="hMonth">${mOpts}</select></label>
       <label class="field" data-for="fixed before"><span>Day</span><input type="number" id="hDay" min="1" max="31" value="${r.day || 1}"></label></div>
-    <label class="field" data-for="date"><span>Date</span><input type="date" id="hDate" value="${esc(r.date || `${S.year}-01-01`)}"></label>
+    <label class="field" data-for="date"><span>Date</span><input type="date" id="hDate" value="${esc(r.date || pRange()[0])}"></label>
     <div class="row" data-for="fixed nth before easter">
       <label class="field"><span>Days after (minus for before)</span><input type="number" id="hOffset" min="-60" max="60" value="${r.offset || 0}"></label>
       <label class="field"><span>First year (optional)</span><input type="number" id="hSince" min="1900" max="2200" value="${r.since || ''}" placeholder="Every year"></label></div>
@@ -1126,10 +1158,11 @@ function holFormUpdate() {
   const f = $('#hForm'); if (!f) return;
   const type = $('#hType').value;
   f.querySelectorAll('[data-for]').forEach(el => el.hidden = !el.dataset.for.split(' ').includes(type));
-  const r = holFormRead(), d = r.type !== 'date' && r.since && S.year < r.since ? null : ruleDate(r, S.year);
+  const r = holFormRead(), d = r.type === 'date' && !r.date ? null : ruleInPY(r);
+  const fy = r.month ? pMonth(S.year, (r.month - 1 - ys() + 12) % 12).y : S.year; // calendar year that month falls in
   $('#hPreview').textContent = r.type === 'date' && !r.date ? 'Pick a date.' :
-    r.type === 'fixed' && new Date(S.year, r.month - 1, r.day).getMonth() !== r.month - 1 ? `${MONTHS[r.month - 1]} doesn't have a day ${r.day} in ${S.year}.` :
-    d && d.getFullYear() === S.year ? `In ${S.year} this falls on ${WEEKDAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}.` : `This holiday isn't in ${S.year}.`;
+    r.type === 'fixed' && new Date(fy, r.month - 1, r.day).getMonth() !== r.month - 1 ? `${MONTHS[r.month - 1]} doesn't have a day ${r.day} in ${fy}.` :
+    d ? `In ${pLabel()} this falls on ${WEEKDAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}${ys() ? ', ' + d.getFullYear() : ''}.` : `This holiday isn't in ${pLabel()}.`;
 }
 function openHolForm(id) {
   S.holEdit = id; renderHolList();
@@ -1182,14 +1215,15 @@ function paperProblem(o) {
   if (Math.max(o.cw, o.ch) * f > MAX_IN) return `PDF pages can be at most ${MAX_IN} inches (about 5 m) on a side.`;
   return '';
 }
+// month numbers (m, o.from, o.to) are positions 0-11 in the planner year
 function planPages(o, ev) {
-  const y = S.year, pages = [];
+  const pages = [];
   if (o.year) pages.push({ t: 'year' });
   for (let m = o.from; m <= o.to; m++) {
     if (o.months) pages.push({ t: 'month', m });
     if (o.days !== 'none') {
-      const n = new Date(y, m + 1, 0).getDate();
-      for (let d = 1; d <= n; d++) { const k = key(y, m, d); if (o.days === 'all' || ev[k]?.length) pages.push({ t: 'day', k, m }); }
+      const { y, m: cm } = pMonth(S.year, m), n = new Date(y, cm + 1, 0).getDate();
+      for (let d = 1; d <= n; d++) { const k = key(y, cm, d); if (o.days === 'all' || ev[k]?.length) pages.push({ t: 'day', k, m }); }
     }
   }
   return pages;
@@ -1228,7 +1262,7 @@ function buildPDF(o) {
   const { jsPDF } = window.jspdf;
   const [w, h] = paperPts(o);
   const doc = new jsPDF({ unit: 'pt', format: [w, h], orientation: w > h ? 'landscape' : 'portrait', compress: true });
-  const y = S.year, hol = holidays(y), ev = byDate(), ws = S.prefs.weekStart;
+  const hol = pHolidays(), ev = byDate(), ws = S.prefs.weekStart, MN = i => MONTHS[pMonth(S.year, i).m], MY = i => pMonth(S.year, i).y;
   const pages = planPages(o, ev);
   const yearPage = o.year ? 1 : null, monthPage = {}, dayPage = {};
   pages.forEach((p, i) => { if (p.t === 'month') monthPage[p.m] = i + 1; if (p.t === 'day') dayPage[p.k] = i + 1; });
@@ -1299,8 +1333,8 @@ function buildPDF(o) {
     link(cx, cy, cw, ch, dayPage[k] || c.fallback);
   }
 
-  function monthGrid(x0, y0, mw, mh, m, c) {
-    const cw = mw / 7, bandH = c.bandH;
+  function monthGrid(x0, y0, mw, mh, i, c) {
+    const { y, m } = pMonth(S.year, i), cw = mw / 7, bandH = c.bandH;
     F(ACC); doc.rect(x0, y0, mw, bandH, 'F');
     doc.setFont('helvetica', 'bold'); doc.setFontSize(c.dowSz); T(WHITE);
     const longDow = c.longDow && doc.getTextWidth('WEDNESDAY') < cw * .9;
@@ -1318,8 +1352,8 @@ function buildPDF(o) {
 
   function yearPageDraw() {
     doc.setFont('helvetica', 'bold'); doc.setFontSize(30 * s); T(INK);
-    doc.text(String(y), M, M + 24 * s);
-    const yw = doc.getTextWidth(String(y));
+    doc.text(pdfText(pLabel()), M, M + 24 * s);
+    const yw = doc.getTextWidth(pdfText(pLabel()));
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5 * s); T(MUT);
     doc.setCharSpace(2 * s); doc.text('YEAR AT A GLANCE', M + yw + 12 * s, M + 24 * s); doc.setCharSpace(0);
     const legend = [];
@@ -1345,8 +1379,8 @@ function buildPDF(o) {
     for (let m = 0; m < 12; m++) {
       const x0 = M + (m % cols) * (mw + gx), y0 = gTop + Math.floor(m / cols) * (mh + gy);
       doc.setFont('helvetica', 'bold'); doc.setFontSize(titleSz); T(ACC);
-      doc.setCharSpace(titleSz * .11); doc.text(MONTHS[m].toUpperCase(), x0, y0 + titleSz * .8); doc.setCharSpace(0);
-      const mTarget = monthPage[m] || dayPage[dayKeys.find(k => parse(k).getMonth() === m)];
+      doc.setCharSpace(titleSz * .11); doc.text(MN(m).toUpperCase() + (ys() && (m === 0 || pMonth(S.year, m).m === 0) ? ' ' + MY(m) : ''), x0, y0 + titleSz * .8); doc.setCharSpace(0);
+      const mTarget = monthPage[m] || dayPage[dayKeys.find(k => pIndex(k) === m)];
       link(x0, y0, mw, titleSz * 1.1, mTarget);
       const th = titleSz * 1.2;
       monthGrid(x0, y0 + th, mw, mh - th, m, { bandH, dowSz, longDow: true, ratios: YEAR_RATIOS, times: false, showEv: o.evTitles, lw: Math.max(.4, .5 * s), fallback: monthPage[m] });
@@ -1357,12 +1391,12 @@ function buildPDF(o) {
     const L = M + inner, R = w - M, W = R - L, ny = M + 9 * s;
     navLink('< Year overview', L, ny, yearPage);
     let rx = R;
-    if (monthPage[m + 1]) rx -= navLink(`${MONTHS[m + 1]} >`, rx, ny, monthPage[m + 1], 'right') + 18 * s;
-    if (monthPage[m - 1]) navLink(`< ${MONTHS[m - 1]}`, rx, ny, monthPage[m - 1], 'right');
+    if (monthPage[m + 1]) rx -= navLink(`${MN(m + 1)} >`, rx, ny, monthPage[m + 1], 'right') + 18 * s;
+    if (monthPage[m - 1]) navLink(`< ${MN(m - 1)}`, rx, ny, monthPage[m - 1], 'right');
     doc.setFont('helvetica', 'bold'); doc.setFontSize(34 * s); T(INK);
-    doc.text(MONTHS[m], L, M + 46 * s);
-    const tw = doc.getTextWidth(MONTHS[m]);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(20 * s); T(MUT); doc.text(String(y), L + tw + 12 * s, M + 46 * s);
+    doc.text(MN(m), L, M + 46 * s);
+    const tw = doc.getTextWidth(MN(m));
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(20 * s); T(MUT); doc.text(String(MY(m)), L + tw + 12 * s, M + 46 * s);
     const gridTop = M + 60 * s, bottom = h - M;
     const notesH = Math.max(60 * s, (bottom - gridTop) * .15), gridH = bottom - gridTop - notesH - 14 * s;
     monthGrid(L, gridTop, W, gridH, m, { bandH: 15 * s, dowSz: 8 * s, longDow: true, ratios: MONTH_RATIOS, times: true, showEv: true, lw: .6 * s, fallback: null });
@@ -1373,11 +1407,11 @@ function buildPDF(o) {
   }
 
   function dayPageDraw(k) {
-    const d = parse(k), m = d.getMonth(), hh = hol.get(k), L = M + inner, R = w - M, idx = dayIdx[k];
+    const d = parse(k), m = d.getMonth(), y = d.getFullYear(), pm = pIndex(k), hh = hol.get(k), L = M + inner, R = w - M, idx = dayIdx[k];
     const prev = dayKeys[idx - 1], next = dayKeys[idx + 1], ny = M + 9 * s;
     let x = L;
     const yw = navLink('< Year overview', x, ny, yearPage); if (yw) x += yw + 18 * s;
-    navLink(`${MONTHS[m]} ${y}`, x, ny, monthPage[m]);
+    navLink(`${MONTHS[m]} ${y}`, x, ny, monthPage[pm]);
     let rx = R;
     if (next) rx -= navLink(`Next: ${shortDate(next)} >`, rx, ny, dayPage[next], 'right') + 18 * s;
     if (prev) navLink(`< Prev: ${shortDate(prev)}`, rx, ny, dayPage[prev], 'right');
@@ -1396,7 +1430,7 @@ function buildPDF(o) {
     const mdays = new Date(y, m + 1, 0).getDate(), mlead = (new Date(y, m, 1).getDay() - ws + 7) % 7;
     const mcw = 20 * s, mch = 15 * s, mx = R - mcw * 7, my = top - 6 * s;
     doc.setFont('helvetica', 'bold'); doc.setFontSize(9 * s); T(ACC); doc.text(MONTHS[m].toUpperCase(), mx, my);
-    link(mx, my - 9 * s, mcw * 7, 12 * s, monthPage[m]);
+    link(mx, my - 9 * s, mcw * 7, 12 * s, monthPage[pm]);
     doc.setFontSize(6.5 * s); T(MUT);
     for (let i = 0; i < 7; i++) doc.text(DOW[(i + ws) % 7][0], mx + mcw * i + mcw / 2, my + 11 * s, { align: 'center' });
     for (let dd = 1; dd <= mdays; dd++) {
@@ -1506,12 +1540,12 @@ function buildPDF(o) {
   });
 
   if (o.bookmarks && doc.outline && pages.length > 1) {
-    if (yearPage) doc.outline.add(null, `${y} at a glance`, { pageNumber: 1 });
+    if (yearPage) doc.outline.add(null, `${pLabel()} at a glance`, { pageNumber: 1 });
     for (let m = o.from; m <= o.to; m++) {
-      const days = dayKeys.filter(k => parse(k).getMonth() === m), target = monthPage[m] || dayPage[days[0]];
+      const days = dayKeys.filter(k => pIndex(k) === m), target = monthPage[m] || dayPage[days[0]];
       if (!target) continue;
-      const node = doc.outline.add(null, `${MONTHS[m]} ${y}`, { pageNumber: target });
-      for (const k of days) { const d = parse(k); doc.outline.add(node, `${DOW[d.getDay()]} ${MONTHS[m].slice(0, 3)} ${d.getDate()}`, { pageNumber: dayPage[k] }); }
+      const node = doc.outline.add(null, `${MN(m)} ${MY(m)}`, { pageNumber: target });
+      for (const k of days) { const d = parse(k); doc.outline.add(node, `${DOW[d.getDay()]} ${MN(m).slice(0, 3)} ${d.getDate()}`, { pageNumber: dayPage[k] }); }
     }
     doc.setDisplayMode(null, null, 'UseOutlines');
   }
@@ -1620,7 +1654,7 @@ $('#evForm').addEventListener('submit', async e => {
   const again = eventsOn(S.day).find(x => x.id === ev.id && (!o?.recurring || x.occKey === o.occKey)) || eventsOn(S.day).find(x => x.id === ev.id) || null;
   fillForm(again); renderDay();
   if (!again) note += ' It no longer falls on this day.';
-  if (ev.repeat) { const n = expandEvent(ev, `${S.year}-01-01`, `${S.year}-12-31`).filter(conflictOf).length; if (n) note += ` ⚠ ${plural(n, 'date')} in ${S.year} ${n === 1 ? 'falls' : 'fall'} on a holiday.`; }
+  if (ev.repeat) { const n = expandEvent(ev, ...pRange()).filter(conflictOf).length; if (n) note += ` ⚠ ${plural(n, 'date')} in ${pLabel()} ${n === 1 ? 'falls' : 'fall'} on a holiday.`; }
   else if (again && conflictOf(again)) note += ` ⚠ This is on ${again.holiday.name}.`;
   msg.textContent = note; msg.className = 'msg';
 });
@@ -1708,6 +1742,8 @@ $('#addType').onclick = () => {
   const inp = $(`#sTypes .trow[data-id="${id}"] input[data-f=name]`); inp.focus(); inp.select();
 };
 $$('input[name=ws]').forEach(i => i.onchange = () => setPref({ weekStart: +i.value }));
+$('#sYearStart').innerHTML = MONTHS.map((m, i) => `<option value="${i}">${m}</option>`).join('');
+$('#sYearStart').onchange = e => { S.prefs.yearStart = +e.target.value; if (S.day) S.year = pYearOf(S.day); setPref({}); };
 $('.preview .pv-h').style.background = 'var(--hol-bg)'; $('.preview .pv-o').style.background = 'var(--obs-bg)';
 
 /* export panel */
@@ -1719,17 +1755,27 @@ $('#xSize').innerHTML = PAPER_GROUPS.map(([g, list]) => `<optgroup label="${esc(
 $('#xSize').value = 'tabloid';
 $('#xFrom').innerHTML = $('#xTo').innerHTML = MONTHS.map((m, i) => `<option value="${i}">${m}</option>`).join('');
 $('#xTo').value = 11;
+// From/Through are positions in the planner year; rangeYs is the start month they were picked under
+let rangeYs = 0;
+function syncMonthRange() {
+  if (rangeYs !== ys()) {
+    const partial = +$('#xFrom').value !== 0 || +$('#xTo').value !== 11;
+    rangeYs = ys();
+    if (partial) { $('#xFrom').value = 0; $('#xTo').value = 11; matchPreset(); try { localStorage.setItem(XKEY, JSON.stringify(readExport())); } catch {} }
+  }
+  $$('#xFrom option, #xTo option').forEach(op => op.textContent = MONTHS[(+op.value + ys()) % 12]);
+}
 const radioVal = n => $$(`input[name=${n}]`).find(i => i.checked)?.value;
 const setRadio = (n, v) => $$(`input[name=${n}]`).forEach(i => i.checked = i.value === v);
 function readExport() {
   let from = +$('#xFrom').value, to = +$('#xTo').value; if (from > to) [from, to] = [to, from];
-  return { year: $('#xYear').checked, months: $('#xMonths').checked, days: $('#xDays').value, dayLayout: $('#xDayLayout').value, from, to,
+  return { year: $('#xYear').checked, months: $('#xMonths').checked, days: $('#xDays').value, dayLayout: $('#xDayLayout').value, from, to, ys: rangeYs,
     size: $('#xSize').value, cw: parseFloat($('#xCW').value), ch: parseFloat($('#xCH').value), cu: $('#xCU').value,
     orient: radioVal('xo'), margin: radioVal('xm'), textSize: radioVal('xt') || 'standard', evTitles: $('#xEvTitles').checked, typeShade: $('#xTypeShade').checked, gray: $('#xGray').checked, bookmarks: $('#xBookmarks').checked };
 }
 function writeExport(o) {
   $('#xYear').checked = o.year; $('#xMonths').checked = o.months; $('#xDays').value = o.days; $('#xDayLayout').value = o.dayLayout;
-  $('#xFrom').value = o.from; $('#xTo').value = o.to; if (PAPER[o.size] || o.size === 'custom') $('#xSize').value = o.size;
+  $('#xFrom').value = o.from; $('#xTo').value = o.to; rangeYs = o.ys || 0; if (PAPER[o.size] || o.size === 'custom') $('#xSize').value = o.size;
   $('#xCW').value = o.cw; $('#xCH').value = o.ch; $('#xCU').value = o.cu;
   setRadio('xo', o.orient); setRadio('xm', o.margin); setRadio('xt', o.textSize || 'standard'); $('#xEvTitles').checked = o.evTitles; $('#xTypeShade').checked = o.typeShade !== false; $('#xGray').checked = o.gray; $('#xBookmarks').checked = o.bookmarks;
 }
@@ -1756,7 +1802,7 @@ function updateExportUI() {
   }
   const box = $('#xSummary'), btn = $('#xGo');
   if (!pages.length) {
-    box.innerHTML = o.days === 'events' && !o.year && !o.months ? `No days in ${esc(MONTHS[o.from])}–${esc(MONTHS[o.to])} have events yet. Add events or choose other pages.` : 'Choose at least one kind of page.';
+    box.innerHTML = o.days === 'events' && !o.year && !o.months ? `No days in ${esc(MONTHS[(o.from + ys()) % 12])}–${esc(MONTHS[(o.to + ys()) % 12])} have events yet. Add events or choose other pages.` : 'Choose at least one kind of page.';
     btn.disabled = true; return;
   }
   if (problem) { box.textContent = problem; btn.disabled = true; return; }
@@ -1794,7 +1840,7 @@ $('#xGo').onclick = async () => {
   try {
     const doc = buildPDF(o), blob = doc.output('blob');
     const kind = radioVal('xp'), sizeName = o.size === 'custom' ? `${o.cw}x${o.ch}${o.cu}` : o.size;
-    const name = `calendar-${S.year}-${kind === 'custom' ? 'custom' : kind}-${sizeName}-${o.orient}.pdf`;
+    const name = `calendar-${pLabel(S.year, '-')}-${kind === 'custom' ? 'custom' : kind}-${sizeName}-${o.orient}.pdf`;
     const pages = doc.getNumberOfPages();
     const dl = window.claude?.use ? await window.claude.use('downloads') : null;
     if (dl) {
@@ -2046,18 +2092,18 @@ let olFile = null; // { name, kind: 'ics'|'csv', data }
 const LAST_IMPORT_KEY = 'yearplanner.lastImport';
 function contentKey(e) { return `k:${e.date}|${e.allDay ? '' : e.start}|${e.title.trim().toLowerCase()}`; }
 function planImport() {
-  const all = radioVal('olRange') === 'all', y = S.year;
-  const fromKey = all ? '1900-01-01' : `${y}-01-01`, toKey = all ? `${y + 1}-12-31` : `${y}-12-31`;
-  const res = olFile.kind === 'ics' ? icsItems(olFile.data, all ? `${y - 1}-01-01` : fromKey, toKey) : csvItems(olFile.data, fromKey, toKey);
+  const all = radioVal('olRange') === 'all', y = S.year, prevStart = pRange(y - 1)[0];
+  const fromKey = all ? '1900-01-01' : pRange(y)[0], toKey = all ? pRange(y + 1)[1] : pRange(y)[1];
+  const res = olFile.kind === 'ics' ? icsItems(olFile.data, all ? prevStart : fromKey, toKey) : csvItems(olFile.data, fromKey, toKey);
   // non-repeating events from any year when "everything" is chosen
   if (all && olFile.kind === 'ics') {
-    const extra = icsItems(olFile.data.filter(v => !v.rrule), fromKey, '2999-12-31').items.filter(it => it.date < `${y - 1}-01-01` || it.date > toKey);
+    const extra = icsItems(olFile.data.filter(v => !v.rrule), fromKey, '2999-12-31').items.filter(it => it.date < prevStart || it.date > toKey);
     res.items.push(...extra);
   }
   const existing = new Set();
   for (const e of Object.values(S.events)) { existing.add(contentKey(e)); if (e.uid) existing.add('u:' + e.uid); }
   // holidays the planner already shows (e.g. from a file this planner exported) aren't imported again
-  if (S.prefs.hol.show) for (let hy = y - 1; hy <= y + 1; hy++) for (const [k, h] of holidays(hy)) existing.add(contentKey({ date: k, allDay: true, title: h.name }));
+  if (S.prefs.hol.show) for (let hy = y - 1; hy <= y + 2; hy++) for (const [k, h] of holidays(hy)) existing.add(contentKey({ date: k, allDay: true, title: h.name }));
   const fresh = [], seen = new Set(); let dupes = 0;
   for (const it of res.items) {
     const ks = [contentKey(it), ...(it.uid ? ['u:' + it.uid] : [])];
@@ -2089,11 +2135,11 @@ function showImportPreview() {
   const n = plan.fresh.length, dates = plan.fresh.map(e => e.date).sort();
   const span = n ? `${fmtShort(dates[0])} to ${fmtShort(dates.at(-1))}` : '';
   const bits = [`<b>${n} event${n === 1 ? '' : 's'}</b> ready to import from ${esc(olFile.name)}${span ? ` (${span})` : ''}.`];
-  if (plan.series) bits.push(`${plan.series} repeating series ${plan.series === 1 ? 'was' : 'were'} filled in${radioVal('olRange') === 'all' ? ` for ${S.year - 1} to ${S.year + 1}` : ''}.`);
+  if (plan.series) bits.push(`${plan.series} repeating series ${plan.series === 1 ? 'was' : 'were'} filled in${radioVal('olRange') === 'all' ? ` for ${pLabel(S.year - 1)} to ${pLabel(S.year + 1)}` : ''}.`);
   if (plan.dupes) bits.push(`${plan.dupes} already in your calendar will be skipped.`);
   if (plan.cancelled) bits.push(`${plan.cancelled} cancelled meeting${plan.cancelled === 1 ? '' : 's'} left out.`);
   if (plan.newTypes.length) bits.push(`New event types: ${plan.newTypes.map(t => esc(t.name)).join(', ')}.`);
-  if (!n) bits.push(radioVal('olRange') === 'year' ? `Nothing new falls in ${S.year}. Try "Everything in the file".` : 'Nothing new to add.');
+  if (!n) bits.push(radioVal('olRange') === 'year' ? `Nothing new falls in ${pLabel()}. Try "Everything in the file".` : 'Nothing new to add.');
   box.innerHTML = bits.join(' ');
   btn.disabled = !n; btn.textContent = n ? `Import ${n} event${n === 1 ? '' : 's'}` : 'Import';
 }
@@ -2122,7 +2168,7 @@ async function readImportFile(file) {
     msg.className = 'msg err'; return;
   }
   $('#olDropHint').textContent = file.name;
-  $('#olRangeYear').textContent = `Only ${S.year}`;
+  $('#olRangeYear').textContent = `Only ${pLabel()}`;
   const prevDef = $('#olDefType').value;
   $('#olDefType').innerHTML = '<option value="">No type</option>' + S.prefs.types.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
   $('#olDefType').value = S.prefs.types.some(t => t.id === prevDef) ? prevDef : '';
@@ -2181,9 +2227,10 @@ const icsDate = k => k.replace(/-/g, '');
 const icsUTC = d => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 function splitLocation(notes) { const m = String(notes || '').match(/^Location: (.*)(?:\n|$)/); return m ? { loc: m[1], desc: notes.slice(m[0].length) } : { loc: '', desc: notes || '' }; }
 function exportRange() {
-  if (radioVal('olScope') !== 'all') return [`${S.year}-01-01`, `${S.year}-12-31`];
+  const [a, b] = pRange();
+  if (radioVal('olScope') !== 'all') return [a, b];
   const first = Object.values(S.events).map(e => e.date).sort()[0];
-  return [first && first < `${S.year}-01-01` ? first : `${S.year}-01-01`, `${S.year + 1}-12-31`];
+  return [first && first < a ? first : a, pRange(S.year + 1)[1]];
 }
 function exportList() {
   const [from, to] = exportRange(), skip = $('#olSkipOutlook').checked;
@@ -2192,8 +2239,8 @@ function exportList() {
 }
 function exportHolidays() {
   if (!$('#olHol').checked || !S.prefs.hol.show) return [];
-  const years = radioVal('olScope') === 'all' ? [...new Set(Object.values(S.events).map(e => +e.date.slice(0, 4)).concat(S.year))] : [S.year];
-  return years.flatMap(y => [...holidays(y)].map(([k, h]) => ({ date: k, name: h.name })));
+  const years = radioVal('olScope') === 'all' ? [...new Set(Object.values(S.events).map(e => pYearOf(e.date)).concat(S.year))].sort((p, q) => p - q) : [S.year];
+  return years.flatMap(y => [...pHolidays(y)].map(([k, h]) => ({ date: k, name: h.name })));
 }
 function timedRange(e) {
   const st = instantOf(e.date, e.start || '09:00', e.tz), sm = toMin(e.start) ?? 540, em = toMin(e.end);
@@ -2222,7 +2269,7 @@ function icsEventLines(e, date, start, end, allDay, title, notes, type) {
   return L;
 }
 function buildICS(list, hols) {
-  const stamp = icsUTC(new Date()), L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Year Planner//Calendar Export//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:${icsEscape('Year Planner ' + (radioVal('olScope') === 'all' ? '' : S.year)).trim()}`];
+  const stamp = icsUTC(new Date()), L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Year Planner//Calendar Export//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:${icsEscape('Year Planner ' + (radioVal('olScope') === 'all' ? '' : pLabel())).trim()}`];
   const [from, to] = exportRange();
   for (const e of list) {
     const uid = `UID:${e.id}@year-planner`;
@@ -2265,7 +2312,7 @@ function buildOutlookCSV(list, hols) {
 }
 function updateOutlookExport() {
   const list = exportList(), hols = exportHolidays(), fromOutlook = Object.values(S.events).filter(e => e.source === 'outlook').length;
-  $('#olScopeYear').textContent = `${S.year} only`;
+  $('#olScopeYear').textContent = `${pLabel()} only`;
   $('#olSkipOutlook').closest('label').hidden = !fromOutlook;
   const n = list.length + hols.length;
   const series = list.filter(e => e.repeat).length;
@@ -2294,7 +2341,7 @@ async function saveFile(name, blob) {
 }
 async function runOutlookExport() {
   const msg = $('#olExpMsg'), btn = $('#olExpGo'), fmtSel = radioVal('olFmt');
-  const list = exportList(), hols = exportHolidays(), tag = radioVal('olScope') === 'all' ? 'all' : String(S.year);
+  const list = exportList(), hols = exportHolidays(), tag = radioVal('olScope') === 'all' ? 'all' : pLabel(S.year, '-');
   btn.disabled = true; msg.className = 'msg'; msg.textContent = '';
   try {
     if (fmtSel === 'csv') {
@@ -2331,7 +2378,7 @@ $('#olExport').addEventListener('change', updateOutlookExport);
 $('#olExpGo').onclick = runOutlookExport;
 
 window.addEventListener('hashchange', route);
-window.__planner = { S, buildPDF, render, planPages, readExport, writeExport, updateExportUI, holidays, expandAll, eventsOn, yearConflicts, buildICS: (l, h) => buildICS(l, h), parseICS };
+window.__planner = { S, pRange, pLabel, pYearOf, pHolidays, buildPDF, render, planPages, readExport, writeExport, updateExportUI, holidays, expandAll, eventsOn, yearConflicts, buildICS: (l, h) => buildICS(l, h), parseICS };
 initStore().then(() => { syncSettingsUI(); applyPrefs(); });
 syncSettingsUI(); applyPrefs(); route();
 })();

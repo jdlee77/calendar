@@ -9,6 +9,7 @@ No sign-up and no server. Everything you add stays in your own browser.
 ## What it does
 
 - **Year at a glance.** All 12 months, with a box for every day. Event titles appear in the boxes. Use the arrows or the year menu to go to any year.
+- **School and fiscal years.** Choose which month the year starts in (Settings › Calendar › Year starts in). Pick September and the planner runs Sep 2026–Aug 2027, labelled 2026–27, across the year view, holiday warnings, PDFs and Outlook import and export.
 - **Day view.** Click any day for an hour-by-hour schedule. Add, edit, and delete events with a title, start and end times or all day, a type, and notes.
 - **Repeating events:**
   - **Patterns:** daily, every weekday, weekly on chosen days, monthly (by date, or by "2nd Tuesday" or "last Friday"), or yearly, every N days, weeks, months, or years.
