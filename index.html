@@ -364,10 +364,11 @@ input[type=number]{border:1px solid var(--line);border-radius:7px;background:var
 
 <div class="scrim" id="outlook" hidden>
   <aside class="drawer wide" role="dialog" aria-labelledby="olH">
-    <header><h2 id="olH">Outlook import and export</h2><button class="btn ghost icon close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></header>
+    <header><h2 id="olH">Import and export</h2><button class="btn ghost icon close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></header>
     <div class="seg" role="tablist" style="align-self:flex-start">
       <label><input type="radio" name="olTab" value="import" checked><span>Import from Outlook</span></label>
       <label><input type="radio" name="olTab" value="export"><span>Export to Outlook</span></label>
+      <label><input type="radio" name="olTab" value="backup"><span>Back up &amp; restore</span></label>
     </div>
 
     <section id="olImport" class="olsec">
@@ -427,6 +428,28 @@ input[type=number]{border:1px solid var(--line);border-radius:7px;background:var
           <dd>Double-click the .ics file, or drag it onto the calendar.</dd>
         </dl>
       </details>
+    </section>
+
+    <section id="olBackup" class="olsec" hidden>
+      <div class="field"><span class="lbl">Back up</span>
+        <span class="note">Saves everything in one file: your events with their repeat and holiday rules and one-off moves, your holiday list, event types and colors, and all settings, including PDF export choices. Outlook files can't hold most of this, so use a backup file to keep your calendar safe or move it to another browser or device.</span></div>
+      <div class="summary" id="bkSummary"></div>
+      <button class="btn primary" id="bkGo" style="align-self:flex-start">Download backup</button>
+      <p class="msg" id="bkMsg" role="status"></p>
+      <div class="field"><span class="lbl">Restore</span></div>
+      <label class="drop" id="rsDrop">
+        <input type="file" id="rsFile" accept=".json,application/json,.txt">
+        <b>Choose a backup file</b><span id="rsDropHint">or drop it here</span>
+      </label>
+      <div id="rsPreview" class="olsec" hidden>
+        <div class="summary" id="rsSummary"></div>
+        <div class="presets one">
+          <label class="preset"><input type="radio" name="rsMode" value="replace" checked><span><b>Replace</b><small>Your current events and settings are removed and replaced with the backup.</small></span></label>
+          <label class="preset"><input type="radio" name="rsMode" value="merge"><span><b>Merge</b><small>Adds events from the backup that aren't already here. Events that are already here are left as they are. Your settings and holidays stay; event types from the backup that you don't have are added.</small></span></label>
+        </div>
+        <button class="btn primary" id="rsGo" style="align-self:flex-start">Restore</button>
+      </div>
+      <p class="msg" id="rsMsg" role="status"></p>
     </section>
   </aside>
 </div>
@@ -2352,14 +2375,131 @@ async function runOutlookExport() {
   btn.disabled = false;
 }
 
+/* --- backup & restore --- */
+const BACKUP_APP = 'yearplanner', BACKUP_VERSION = 1;
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+function backupData() {
+  let pdf = null; try { pdf = JSON.parse(localStorage.getItem(XKEY) || 'null'); } catch {}
+  return { app: BACKUP_APP, version: BACKUP_VERSION, savedAt: new Date().toISOString(), events: S.events, prefs: S.prefs, pdf: pdf || readExport() };
+}
+function describeData(events, prefs) {
+  const ev = Object.values(events), rep = ev.filter(e => e.repeat).length;
+  const hols = prefs.hol?.list?.length || 0, types = prefs.types?.length || 0;
+  return `${plural(ev.length, 'event')}${rep ? ` (${rep} repeating)` : ''}, ${plural(types, 'event type')}, ${plural(hols, 'holiday')}${prefs.hol && !prefs.hol.show ? ' (hidden)' : ''}`;
+}
+function updateBackupSummary() { $('#bkSummary').innerHTML = `This browser has ${esc(describeData(S.events, S.prefs))}.`; }
+async function runBackup() {
+  const msg = $('#bkMsg'), btn = $('#bkGo'), t = new Date();
+  btn.disabled = true; msg.className = 'msg'; msg.textContent = '';
+  const name = `year-planner-backup-${key(t.getFullYear(), t.getMonth(), t.getDate())}`;
+  const blob = type => new Blob([JSON.stringify(backupData(), null, 1)], { type });
+  try {
+    try { await saveFile(name + '.json', blob('application/json')); msg.textContent = `Saved ${name}.json. Keep it somewhere safe, such as cloud storage, or email it to yourself.`; }
+    catch (err) {
+      if (err?.code !== 'rejected_extension' && err?.code !== 'extension_not_enabled') throw err;
+      await saveFile(name + '.txt', blob('text/plain')); msg.textContent = `Saved ${name}.txt. Keep it somewhere safe; you can restore from it as it is.`;
+    }
+  } catch (err) {
+    msg.textContent = err?.code === 'declined' ? 'Download cancelled.' : 'The download didn’t go through. Try again in a moment.';
+    if (err?.code !== 'declined') msg.className = 'msg err';
+  }
+  btn.disabled = false;
+}
+let rsData = null; // { name, events, prefs, pdf, savedAt }
+// accepts a backup file, or the raw { events, prefs } this page keeps in local storage
+function parseBackup(text) {
+  let d; try { d = JSON.parse(text.replace(/^﻿/, '')); } catch { throw new Error('not-backup'); }
+  if (!isObj(d) || (d.app && d.app !== BACKUP_APP) || (!isObj(d.events) && !isObj(d.prefs))) throw new Error('not-backup');
+  if (+d.version > BACKUP_VERSION) throw new Error('newer');
+  const events = {};
+  for (const [k, e] of Object.entries(isObj(d.events) ? d.events : {})) {
+    if (!isObj(e) || typeof e.date !== 'string') continue;
+    const id = typeof e.id === 'string' && e.id ? e.id : k;
+    events[id] = { ...e, id };
+  }
+  const prefs = normalizePrefs(isObj(d.prefs) ? d.prefs : {});
+  if (!Array.isArray(prefs.types)) prefs.types = DEFAULT_TYPES;
+  if (!isObj(prefs.hol) || !Array.isArray(prefs.hol.list)) prefs.hol = makeHol('OR');
+  return { events, prefs, pdf: isObj(d.pdf) ? d.pdf : null, savedAt: d.savedAt };
+}
+async function readBackupFile(file) {
+  const msg = $('#rsMsg'); msg.className = 'msg'; msg.textContent = '';
+  if (!file) return;
+  let text; try { text = await file.text(); } catch { msg.textContent = 'That file couldn’t be opened.'; msg.className = 'msg err'; return; }
+  try { rsData = { name: file.name, ...parseBackup(text) }; }
+  catch (err) {
+    rsData = null; $('#rsPreview').hidden = true; $('#rsDropHint').textContent = 'or drop it here';
+    msg.textContent = err.message === 'newer' ? 'This backup was made by a newer version of the Year Planner. Reload the page to get the latest version, then try again.'
+      : 'That isn’t a Year Planner backup file. Choose a file made with Download backup. To bring in events from Outlook, use Import from Outlook.';
+    msg.className = 'msg err'; return;
+  }
+  $('#rsDropHint').textContent = file.name;
+  $('#rsPreview').hidden = false;
+  showRestorePreview();
+}
+function showRestorePreview() {
+  if (!rsData) return;
+  const merge = radioVal('rsMode') === 'merge', ids = Object.keys(rsData.events);
+  const fresh = ids.filter(id => !S.events[id]).length, dup = ids.length - fresh, here = Object.keys(S.events).length;
+  const newTypes = rsData.prefs.types.filter(t => !S.prefs.types.some(c => c.id === t.id)).length;
+  const when = rsData.savedAt && !isNaN(Date.parse(rsData.savedAt)) ? `, saved ${new Date(rsData.savedAt).toLocaleString()},` : '';
+  const bits = [`<b>${esc(rsData.name)}</b>${esc(when)} has ${esc(describeData(rsData.events, rsData.prefs))}.`,
+    `This browser has ${esc(describeData(S.events, S.prefs))}.`];
+  bits.push(merge ? `Merging adds ${plural(fresh, 'event')}${dup ? ` and skips ${dup} already here` : ''}${newTypes ? `, plus ${plural(newTypes, 'event type')}` : ''}.`
+    : `Replacing ${here ? `removes the ${plural(here, 'event')} here and ` : ''}restores the backup's events, holidays, event types and settings.`);
+  $('#rsSummary').innerHTML = bits.join('<br>');
+  const btn = $('#rsGo'); btn.classList.remove('armed', 'danger');
+  btn.disabled = merge && !fresh && !newTypes;
+  btn.textContent = merge ? (fresh ? `Add ${plural(fresh, 'event')}` : newTypes ? `Add ${plural(newTypes, 'event type')}` : 'Nothing to add') : 'Replace with backup';
+}
+async function runRestore() {
+  if (!rsData) return;
+  const msg = $('#rsMsg'), btn = $('#rsGo'), merge = radioVal('rsMode') === 'merge', src = rsData;
+  if (!merge && Object.keys(S.events).length && !btn.classList.contains('armed')) { btn.classList.add('armed', 'danger'); btn.textContent = 'Click again to replace everything'; return; }
+  btn.classList.remove('armed', 'danger'); btn.disabled = true; msg.className = 'msg'; msg.textContent = '';
+  let sets, dels = [];
+  if (merge) {
+    sets = Object.values(src.events).filter(e => !S.events[e.id]);
+    const newTypes = src.prefs.types.filter(t => !S.prefs.types.some(c => c.id === t.id));
+    for (const e of sets) S.events[e.id] = e;
+    if (newTypes.length) setPref({ types: [...S.prefs.types, ...newTypes] });
+  } else {
+    dels = Object.keys(S.events).filter(id => !src.events[id]);
+    sets = Object.values(src.events);
+    S.events = { ...src.events };
+    S.prefs = normalizePrefs(src.prefs);
+    for (const k in holCache) delete holCache[k];
+    if (src.pdf) { writeExport({ ...readExport(), ...src.pdf }); matchPreset(); updateExportUI(); }
+    syncSettingsUI(); persistPrefs();
+  }
+  lsWrite(); render();
+  const total = sets.length + dels.length;
+  if (coll && total) msg.textContent = 'Saving to your account…';
+  const r1 = await writeMany(dels, 'delete', d => { msg.textContent = `Saving to your account… ${d} of ${total}`; });
+  const r2 = await writeMany(sets, 'set', d => { msg.textContent = `Saving to your account… ${dels.length + d} of ${total}`; });
+  const failed = r1.failed + r2.failed;
+  if (r2.quota) { msg.textContent = 'Your calendar storage is full, so some events weren’t saved to your account. They’re saved in this browser.'; msg.className = 'msg err'; }
+  else if (failed) { msg.textContent = `Restored in this browser, but ${plural(failed, 'change')} couldn’t be saved to your account. Restore again to retry.`; msg.className = 'msg err'; }
+  else msg.textContent = merge ? `Added ${plural(sets.length, 'event')} from ${src.name}.` : `Restored ${plural(sets.length, 'event')} and all settings from ${src.name}.`;
+  updateBackupSummary(); showRestorePreview(); showUndo();
+}
+
 /* --- wiring --- */
-$('#openOutlook').onclick = () => { $('#olMsg').textContent = ''; $('#olExpMsg').textContent = ''; showUndo(); updateOutlookExport(); if (olFile) showImportPreview(); open('outlook'); };
-$$('input[name=olTab]').forEach(i => i.onchange = () => { $('#olImport').hidden = radioVal('olTab') !== 'import'; $('#olExport').hidden = radioVal('olTab') !== 'export'; updateOutlookExport(); showUndo(); });
+$('#openOutlook').onclick = () => { $('#olMsg').textContent = ''; $('#olExpMsg').textContent = ''; $('#bkMsg').textContent = ''; $('#rsMsg').textContent = ''; updateBackupSummary(); showRestorePreview(); showUndo(); updateOutlookExport(); if (olFile) showImportPreview(); open('outlook'); };
+$$('input[name=olTab]').forEach(i => i.onchange = () => { const t = radioVal('olTab'); $('#olImport').hidden = t !== 'import'; $('#olExport').hidden = t !== 'export'; $('#olBackup').hidden = t !== 'backup'; updateOutlookExport(); updateBackupSummary(); showRestorePreview(); showUndo(); });
 $('#olFile').onchange = e => readImportFile(e.target.files[0]);
 const drop = $('#olDrop');
 ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', e => readImportFile(e.dataTransfer.files[0]));
+const rsDrop = $('#rsDrop');
+['dragenter', 'dragover'].forEach(t => rsDrop.addEventListener(t, e => { e.preventDefault(); rsDrop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => rsDrop.addEventListener(t, e => { e.preventDefault(); rsDrop.classList.remove('over'); }));
+rsDrop.addEventListener('drop', e => readBackupFile(e.dataTransfer.files[0]));
+$('#rsFile').onchange = e => { readBackupFile(e.target.files[0]); e.target.value = ''; };
+$$('input[name=rsMode]').forEach(i => i.onchange = showRestorePreview);
+$('#bkGo').onclick = runBackup;
+$('#rsGo').onclick = runRestore;
 $('#olPreview').addEventListener('change', e => { if (e.target.id !== 'olGo') showImportPreview(); });
 $('#olGo').onclick = runImport;
 $('#olUndo').onclick = undoImport;
