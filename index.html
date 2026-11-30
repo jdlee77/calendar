@@ -350,6 +350,8 @@ input[type=number]{border:1px solid var(--line);border-radius:7px;background:var
       <span class="note">Events keep their own time zone; times are shown converted to this one.</span></div>
     <div class="field"><span class="lbl">Week starts on</span>
       <div class="seg"><label><input type="radio" name="ws" value="0" checked><span>Sunday</span></label><label><input type="radio" name="ws" value="1"><span>Monday</span></label></div></div>
+    <label class="check"><input type="checkbox" id="sWeekNums"> Show week numbers</label>
+    <span class="note">Weeks starting Sunday: week 1 is the week with January 1. Weeks starting Monday: ISO 8601 weeks, as used in Europe.</span>
     <div class="field"><label class="lbl" for="sYearStart">Year starts in</label><select id="sYearStart"></select>
       <span class="note">Pick September for a school year (Sep–Aug) or another month for a fiscal year. The year view, PDFs and exports then run from this month for 12 months.</span></div>
     <hr>
@@ -535,6 +537,12 @@ function weekNumber(d, ws) {
   const jan1 = day(ny, 0, 1), first = jan1 - new Date(jan1 * 864e5).getUTCDay();
   return 1 + Math.round((sun - first) / 7);
 }
+// week number of row r in a month grid whose first row has `lead` padding days before the 1st
+const rowWeek = (y, m, lead, r, ws) => weekNumber(new Date(y, m, 1 - lead + r * 7), ws);
+// "Monday" or, with week numbers on, "Monday · Week 49"
+const weekdayLabel = (d, showWeek, ws) => WEEKDAYS[d.getDay()] + (showWeek ? ` · Week ${weekNumber(d, ws)}` : '');
+// PDF week-number gutter beside a month grid of total width gw; 0 when week numbers are off
+const weekGutterW = (gw, dowSz, on) => on ? Math.max(gw * .055, dowSz * 1.9) : 0;
 const HOL_PRESETS = ['#3a78b8','#2a9d8f','#6a8fd0','#8e6bbf','#d08a3a','#c45b72'];
 const toMin = t => { if (!t) return null; const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 const fmtTime = t => { const m = toMin(t); if (m == null) return ''; let h = Math.floor(m / 60), mm = m % 60; const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return mm ? `${h}:${pad(mm)}${ap}` : `${h}${ap}`; };
@@ -826,7 +834,7 @@ function renderYear() {
     let cells = '';
     for (let i = 0; i < weeks * 7; i++) {
       const d = i - lead + 1;
-      if (wk && i % 7 === 0) { const n = weekNumber(new Date(y, m, d), ws); cells += `<div class="wkn" title="Week ${n}" aria-hidden="true">${n}</div>`; }
+      if (wk && i % 7 === 0) { const n = rowWeek(y, m, lead, i / 7, ws); cells += `<div class="wkn" title="Week ${n}" aria-hidden="true">${n}</div>`; }
       if (d < 1 || d > days) { cells += '<div class="cell pad"></div>'; continue; }
       const k = key(y, m, d), wd = new Date(y, m, d).getDay(), h = hol.get(k), list = ev[k] || [];
       const cls = ['cell'];
@@ -876,7 +884,7 @@ const HOUR_PX = 52;
 function renderDay() {
   const k = S.day, d = parse(k), h = holidays(d.getFullYear()).get(k);
   $('#yTitle').textContent = d.getFullYear();
-  $('#dWeekday').textContent = WEEKDAYS[d.getDay()] + (S.prefs.weekNums ? ` · Week ${weekNumber(d, S.prefs.weekStart)}` : '');
+  $('#dWeekday').textContent = weekdayLabel(d, S.prefs.weekNums, S.prefs.weekStart);
   $('#dDate').textContent = `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
   $('#dHol').hidden = !h; if (h) $('#dHol').textContent = h.name;
   const list = eventsOn(k), all = list.filter(e => e.allDay), timed = list.filter(e => !e.allDay);
@@ -1295,8 +1303,9 @@ function yearGeometry(w, h, o) {
   const { mw, mh } = best, cw = mw / 7;
   const titleSz = Math.min(mw * .046, mh * .075) * Math.min(textK, 1.2);
   const chEst = (mh - titleSz * 1.2) / 6.6, bandH = Math.min(chEst * .32, cw * .3), dowSz = bandH * .6;
-  const ch5 = (mh - titleSz * 1.2 - bandH) / 5;
-  return { ...best, gx, gy, gTop, titleSz, bandH, dowSz, cw, ch5, ...cellText(cw, ch5, YEAR_RATIOS) };
+  const ch5 = (mh - titleSz * 1.2 - bandH) / 5, dayW = (mw - weekGutterW(mw, dowSz, o.weekNums)) / 7;
+  // text sizes come from the day box monthGrid will actually draw, which is narrower with week numbers on
+  return { ...best, gx, gy, gTop, titleSz, bandH, dowSz, cw, ch5, ...cellText(dayW, ch5, YEAR_RATIOS) };
 }
 
 function buildPDF(o) {
@@ -1375,10 +1384,10 @@ function buildPDF(o) {
     link(cx, cy, cw, ch, dayPage[k] || c.fallback);
   }
 
-  function monthGrid(gx0, y0, gw, mh, m, c) {
+  function monthGrid(gx0, y0, gw, mh, i, c) {
     // week numbers take a narrow gutter on the left; the day boxes share what's left
-    const wkW = o.weekNums ? Math.max(gw * .055, c.dowSz * 1.9) : 0, x0 = gx0 + wkW, mw = gw - wkW;
-    const cw = mw / 7, bandH = c.bandH;
+    const wkW = weekGutterW(gw, c.dowSz, o.weekNums), x0 = gx0 + wkW, mw = gw - wkW;
+    const { y, m } = pMonth(S.year, i), cw = mw / 7, bandH = c.bandH;
     F(ACC); doc.rect(gx0, y0, gw, bandH, 'F');
     doc.setFont('helvetica', 'bold'); doc.setFontSize(c.dowSz); T(WHITE);
     if (wkW) { doc.setFontSize(c.dowSz * .8); doc.text('WK', gx0 + wkW / 2, y0 + bandH * .68, { align: 'center' }); doc.setFontSize(c.dowSz); }
@@ -1389,7 +1398,7 @@ function buildPDF(o) {
     const sz = cellText(cw, ch, c.ratios), cfg = { ...c, ...sz, pd: Math.max(1.5, Math.min(cw, ch) * .05), times: c.times || cw >= 100 };
     doc.setLineWidth(c.lw);
     if (wkW) for (let r = 0; r < weeks; r++) {
-      const ry = cTop + r * ch, n = String(weekNumber(new Date(y, m, 1 - lead + r * 7), ws));
+      const ry = cTop + r * ch, n = String(rowWeek(y, m, lead, r, ws));
       F(WE); D(LINE); doc.rect(gx0, ry, wkW, ch, 'FD');
       doc.setFont('helvetica', 'bold'); doc.setFontSize(Math.min(cfg.numSz * .85, wkW * .5)); T(MUT);
       doc.text(n, gx0 + wkW / 2, ry + cfg.pd + cfg.numSz * .8, { align: 'center' });
@@ -1468,7 +1477,7 @@ function buildPDF(o) {
     if (prev) navLink(`< Prev: ${shortDate(prev)}`, rx, ny, dayPage[prev], 'right');
     const top = M + 30 * s;
     doc.setFont('helvetica', 'bold'); doc.setFontSize(10 * s); T(MUT); doc.setCharSpace(2 * s);
-    doc.text((WEEKDAYS[d.getDay()] + (o.weekNums ? ` · Week ${weekNumber(d, ws)}` : '')).toUpperCase(), L, top); doc.setCharSpace(0);
+    doc.text(weekdayLabel(d, o.weekNums, ws).toUpperCase(), L, top); doc.setCharSpace(0);
     doc.setFontSize(32 * s); T(INK);
     doc.text(`${MONTHS[m]} ${d.getDate()}, ${y}`, L, top + 32 * s);
     let cy = top + 44 * s;
@@ -1486,7 +1495,7 @@ function buildPDF(o) {
     for (let i = 0; i < 7; i++) doc.text(DOW[(i + ws) % 7][0], mx + mcw * i + mcw / 2, my + 11 * s, { align: 'center' });
     if (o.weekNums) {
       doc.setFont('helvetica', 'normal'); doc.setFontSize(6 * s); T(MUT);
-      for (let r = 0; r * 7 < mlead + mdays; r++) doc.text(String(weekNumber(new Date(y, m, 1 - mlead + r * 7), ws)), mx - 3 * s, my + 14 * s + r * mch + mch * .68, { align: 'right' });
+      for (let r = 0; r * 7 < mlead + mdays; r++) doc.text(String(rowWeek(y, m, mlead, r, ws)), mx - 3 * s, my + 14 * s + r * mch + mch * .68, { align: 'right' });
     }
     for (let dd = 1; dd <= mdays; dd++) {
       const i = mlead + dd - 1, bx = mx + (i % 7) * mcw, by = my + 14 * s + Math.floor(i / 7) * mch, kk = key(y, m, dd), hk = hol.get(kk);

@@ -14,7 +14,21 @@ Terms used in the code (`index.html`) and in conversations about it. When a word
 : PDF "From / Through" months are positions in the planner year (0 = its first month), not calendar months.
 
 **Numbering year**
-: The year that week numbers count within. Week numbers aren't built yet; this term is reserved for them. A numbering year is not a planner year: if week numbers arrive, they don't restart when a split planner year starts.
+: The year a week number belongs to. It can differ from the calendar year of some of the week's days (Dec 29 can fall in week 1 of the next year). A numbering year is not a planner year: week numbers don't restart when a split planner year starts.
+
+## Weeks
+
+**Week start**
+: The weekday every week row begins on: Sunday or Monday. It also decides which week-numbering system is used.
+_Avoid_: First day, first weekday
+
+**Week row**
+: One line of seven day boxes in a month grid, beginning on the week start. A week that crosses a month boundary appears as a week row in both months.
+_Avoid_: Line, calendar row
+
+**Week number**
+: The position of a week in its numbering year. With a Monday week start it is the ISO 8601 week (week 1 contains the year's first Thursday). With a Sunday week start, week 1 is the week that contains January 1. Every week row has exactly one week number.
+_Avoid_: Week of year, KW, calendar week
 
 ## Navigation
 
