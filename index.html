@@ -118,6 +118,9 @@ button{cursor:pointer}
 .dow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));background:var(--accent);color:var(--accent-ink);border:1px solid var(--accent)}
 .dow span{font-size:9.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;text-align:center;padding:3px 0}
 .cells{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-left:1px solid var(--line);border-top:1px solid var(--line)}
+.year.wk .dow,.year.wk .cells{grid-template-columns:20px repeat(7,minmax(0,1fr))}
+.dow .wkh{font-size:8px;opacity:.8}
+.wkn{display:flex;align-items:flex-start;justify-content:center;padding-top:4px;font-size:9.5px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--line-soft)}
 .cell{min-height:74px;border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--paper);
   padding:3px 3px 3px 4px;text-align:left;display:flex;flex-direction:column;gap:2px;position:relative;min-width:0;overflow:hidden}
 .cell.pad{background:transparent;border-color:var(--line-soft);cursor:default}
@@ -361,10 +364,11 @@ input[type=number]{border:1px solid var(--line);border-radius:7px;background:var
 
 <div class="scrim" id="outlook" hidden>
   <aside class="drawer wide" role="dialog" aria-labelledby="olH">
-    <header><h2 id="olH">Outlook import and export</h2><button class="btn ghost icon close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></header>
+    <header><h2 id="olH">Import and export</h2><button class="btn ghost icon close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></header>
     <div class="seg" role="tablist" style="align-self:flex-start">
       <label><input type="radio" name="olTab" value="import" checked><span>Import from Outlook</span></label>
       <label><input type="radio" name="olTab" value="export"><span>Export to Outlook</span></label>
+      <label><input type="radio" name="olTab" value="backup"><span>Back up &amp; restore</span></label>
     </div>
 
     <section id="olImport" class="olsec">
@@ -425,6 +429,28 @@ input[type=number]{border:1px solid var(--line);border-radius:7px;background:var
         </dl>
       </details>
     </section>
+
+    <section id="olBackup" class="olsec" hidden>
+      <div class="field"><span class="lbl">Back up</span>
+        <span class="note">Saves everything in one file: your events with their repeat and holiday rules and one-off moves, your holiday list, event types and colors, and all settings, including PDF export choices. Outlook files can't hold most of this, so use a backup file to keep your calendar safe or move it to another browser or device.</span></div>
+      <div class="summary" id="bkSummary"></div>
+      <button class="btn primary" id="bkGo" style="align-self:flex-start">Download backup</button>
+      <p class="msg" id="bkMsg" role="status"></p>
+      <div class="field"><span class="lbl">Restore</span></div>
+      <label class="drop" id="rsDrop">
+        <input type="file" id="rsFile" accept=".json,application/json,.txt">
+        <b>Choose a backup file</b><span id="rsDropHint">or drop it here</span>
+      </label>
+      <div id="rsPreview" class="olsec" hidden>
+        <div class="summary" id="rsSummary"></div>
+        <div class="presets one">
+          <label class="preset"><input type="radio" name="rsMode" value="replace" checked><span><b>Replace</b><small>Your current events and settings are removed and replaced with the backup.</small></span></label>
+          <label class="preset"><input type="radio" name="rsMode" value="merge"><span><b>Merge</b><small>Adds events from the backup that aren't already here. Events that are already here are left as they are. Your settings and holidays stay; event types from the backup that you don't have are added.</small></span></label>
+        </div>
+        <button class="btn primary" id="rsGo" style="align-self:flex-start">Restore</button>
+      </div>
+      <p class="msg" id="rsMsg" role="status"></p>
+    </section>
   </aside>
 </div>
 
@@ -471,6 +497,7 @@ input[type=number]{border:1px solid var(--line);border-radius:7px;background:var
     <fieldset class="group"><legend>Options</legend>
       <label class="check"><input type="checkbox" id="xEvTitles" checked> Show event titles on the year page</label>
       <label class="check"><input type="checkbox" id="xTypeShade"> Shade days by event type</label>
+      <label class="check"><input type="checkbox" id="xWeekNums"> Show week numbers</label>
       <label class="check"><input type="checkbox" id="xGray"> Black and white (saves color ink)</label>
       <label class="check"><input type="checkbox" id="xBookmarks" checked> Add a bookmark list of months and days</label>
       <div class="field"><span class="lbl">Calendar text size</span>
@@ -496,6 +523,18 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const WEEKDAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+// Week number of the week holding date d. Monday week start: ISO 8601 (week 1 holds the first Thursday).
+// Sunday week start: week 1 is the week holding January 1, so a late-December week can be week 1 of the next year.
+function weekNumber(d, ws) {
+  const day = (y, m, dd) => Date.UTC(y, m, dd) / 864e5, Y = d.getFullYear(), M = d.getMonth(), D = d.getDate();
+  if (ws === 1) {
+    const thu = day(Y, M, D + 3 - (d.getDay() + 6) % 7), ty = new Date(thu * 864e5).getUTCFullYear();
+    return 1 + Math.floor((thu - day(ty, 0, 1)) / 7);
+  }
+  const sun = day(Y, M, D - d.getDay()), ny = new Date((sun + 6) * 864e5).getUTCFullYear();
+  const jan1 = day(ny, 0, 1), first = jan1 - new Date(jan1 * 864e5).getUTCDay();
+  return 1 + Math.round((sun - first) / 7);
+}
 const HOL_PRESETS = ['#3a78b8','#2a9d8f','#6a8fd0','#8e6bbf','#d08a3a','#c45b72'];
 const toMin = t => { if (!t) return null; const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 const fmtTime = t => { const m = toMin(t); if (m == null) return ''; let h = Math.floor(m / 60), mm = m % 60; const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return mm ? `${h}:${pad(mm)}${ap}` : `${h}${ap}`; };
@@ -548,7 +587,7 @@ function normalizePrefs(p) {
   delete out.holSet;
   return out;
 }
-const DEFAULT_PREFS = { hol: makeHol('OR'), holColor: '#3a78b8', holStr: 30, weekend: true, weekStart: 0, yearStart: 0, displayTz: '', types: DEFAULT_TYPES, typeShade: true, typeStr: 30 };
+const DEFAULT_PREFS = { hol: makeHol('OR'), holColor: '#3a78b8', holStr: 30, weekend: true, weekStart: 0, weekNums: false, displayTz: '', types: DEFAULT_TYPES, typeShade: true, typeStr: 30 };
 // an event's type; older events saved before types existed are matched by their color
 const typeOf = e => S.prefs.types.find(t => t.id === e.type) || (e.type ? null : S.prefs.types.find(t => t.color === e.color)) || null;
 const evColor = e => typeOf(e)?.color || e.color || '#5a6878';
@@ -777,8 +816,9 @@ function renderLegend() {
 
 /* ---------- year view ---------- */
 function renderYear() {
-  const hol = pHolidays(), ev = byDate(), ws = S.prefs.weekStart, today = fmt(new Date());
-  const dowHTML = Array.from({ length: 7 }, (_, i) => `<span>${DOW[(i + ws) % 7]}</span>`).join('');
+  const y = S.year, hol = holidays(y), ev = byDate(), ws = S.prefs.weekStart, today = fmt(new Date());
+  const wk = !!S.prefs.weekNums;
+  const dowHTML = (wk ? '<span class="wkh" title="Week number">Wk</span>' : '') + Array.from({ length: 7 }, (_, i) => `<span>${DOW[(i + ws) % 7]}</span>`).join('');
   let html = '';
   for (let i = 0; i < 12; i++) {
     const { y, m } = pMonth(S.year, i);
@@ -786,6 +826,7 @@ function renderYear() {
     let cells = '';
     for (let i = 0; i < weeks * 7; i++) {
       const d = i - lead + 1;
+      if (wk && i % 7 === 0) { const n = weekNumber(new Date(y, m, d), ws); cells += `<div class="wkn" title="Week ${n}" aria-hidden="true">${n}</div>`; }
       if (d < 1 || d > days) { cells += '<div class="cell pad"></div>'; continue; }
       const k = key(y, m, d), wd = new Date(y, m, d).getDay(), h = hol.get(k), list = ev[k] || [];
       const cls = ['cell'];
@@ -807,7 +848,8 @@ function renderYear() {
     html += `<section class="month"><h2>${MONTHS[m]}${ys() && (i === 0 || m === 0) ? ' ' + y : ''}</h2><div class="dow">${dowHTML}</div><div class="cells">${cells}</div></section>`;
   }
   $('#yearGrid').innerHTML = html;
-  $('#yTitle').textContent = pLabel();
+  $('#yearGrid').classList.toggle('wk', wk);
+  $('#yTitle').textContent = y;
   renderYearAlert();
 }
 function renderYearAlert() {
@@ -834,7 +876,7 @@ const HOUR_PX = 52;
 function renderDay() {
   const k = S.day, d = parse(k), h = holidays(d.getFullYear()).get(k);
   $('#yTitle').textContent = d.getFullYear();
-  $('#dWeekday').textContent = WEEKDAYS[d.getDay()];
+  $('#dWeekday').textContent = WEEKDAYS[d.getDay()] + (S.prefs.weekNums ? ` · Week ${weekNumber(d, S.prefs.weekStart)}` : '');
   $('#dDate').textContent = `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
   $('#dHol').hidden = !h; if (h) $('#dHol').textContent = h.name;
   const list = eventsOn(k), all = list.filter(e => e.allDay), timed = list.filter(e => !e.allDay);
@@ -1057,7 +1099,7 @@ function syncSettingsUI() {
   if (!$('#sDispTz').options.length) $('#sDispTz').innerHTML = tzOptions();
   $('#sDispTz').value = displayTz();
   $$('input[name=ws]').forEach(i => i.checked = +i.value === S.prefs.weekStart);
-  $('#sYearStart').value = ys(); syncMonthRange();
+  $('#sWeekNums').checked = !!S.prefs.weekNums;
   $$('#sPresets input').forEach(i => i.checked = i.value === S.prefs.holColor);
   $('#sTypeShade').checked = S.prefs.typeShade; $('#sTStr').value = S.prefs.typeStr; $('#sTStrVal').textContent = S.prefs.typeStr + '%';
   if (!$('#sTypes').contains(document.activeElement)) renderTypesEditor();
@@ -1333,16 +1375,25 @@ function buildPDF(o) {
     link(cx, cy, cw, ch, dayPage[k] || c.fallback);
   }
 
-  function monthGrid(x0, y0, mw, mh, i, c) {
-    const { y, m } = pMonth(S.year, i), cw = mw / 7, bandH = c.bandH;
-    F(ACC); doc.rect(x0, y0, mw, bandH, 'F');
+  function monthGrid(gx0, y0, gw, mh, m, c) {
+    // week numbers take a narrow gutter on the left; the day boxes share what's left
+    const wkW = o.weekNums ? Math.max(gw * .055, c.dowSz * 1.9) : 0, x0 = gx0 + wkW, mw = gw - wkW;
+    const cw = mw / 7, bandH = c.bandH;
+    F(ACC); doc.rect(gx0, y0, gw, bandH, 'F');
     doc.setFont('helvetica', 'bold'); doc.setFontSize(c.dowSz); T(WHITE);
+    if (wkW) { doc.setFontSize(c.dowSz * .8); doc.text('WK', gx0 + wkW / 2, y0 + bandH * .68, { align: 'center' }); doc.setFontSize(c.dowSz); }
     const longDow = c.longDow && doc.getTextWidth('WEDNESDAY') < cw * .9;
     for (let i = 0; i < 7; i++) doc.text((longDow ? WEEKDAYS : DOW)[(i + ws) % 7].toUpperCase(), x0 + cw * i + cw / 2, y0 + bandH * .68, { align: 'center' });
     const days = new Date(y, m + 1, 0).getDate(), lead = (new Date(y, m, 1).getDay() - ws + 7) % 7, weeks = Math.ceil((lead + days) / 7);
     const cTop = y0 + bandH, ch = (mh - bandH) / weeks;
     const sz = cellText(cw, ch, c.ratios), cfg = { ...c, ...sz, pd: Math.max(1.5, Math.min(cw, ch) * .05), times: c.times || cw >= 100 };
     doc.setLineWidth(c.lw);
+    if (wkW) for (let r = 0; r < weeks; r++) {
+      const ry = cTop + r * ch, n = String(weekNumber(new Date(y, m, 1 - lead + r * 7), ws));
+      F(WE); D(LINE); doc.rect(gx0, ry, wkW, ch, 'FD');
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(Math.min(cfg.numSz * .85, wkW * .5)); T(MUT);
+      doc.text(n, gx0 + wkW / 2, ry + cfg.pd + cfg.numSz * .8, { align: 'center' });
+    }
     for (let i = 0; i < weeks * 7; i++) {
       const d = i - lead + 1, cx = x0 + (i % 7) * cw, cy = cTop + Math.floor(i / 7) * ch;
       if (d < 1 || d > days) { D(SOFT); doc.rect(cx, cy, cw, ch, 'S'); continue; }
@@ -1417,7 +1468,7 @@ function buildPDF(o) {
     if (prev) navLink(`< Prev: ${shortDate(prev)}`, rx, ny, dayPage[prev], 'right');
     const top = M + 30 * s;
     doc.setFont('helvetica', 'bold'); doc.setFontSize(10 * s); T(MUT); doc.setCharSpace(2 * s);
-    doc.text(WEEKDAYS[d.getDay()].toUpperCase(), L, top); doc.setCharSpace(0);
+    doc.text((WEEKDAYS[d.getDay()] + (o.weekNums ? ` · Week ${weekNumber(d, ws)}` : '')).toUpperCase(), L, top); doc.setCharSpace(0);
     doc.setFontSize(32 * s); T(INK);
     doc.text(`${MONTHS[m]} ${d.getDate()}, ${y}`, L, top + 32 * s);
     let cy = top + 44 * s;
@@ -1433,6 +1484,10 @@ function buildPDF(o) {
     link(mx, my - 9 * s, mcw * 7, 12 * s, monthPage[pm]);
     doc.setFontSize(6.5 * s); T(MUT);
     for (let i = 0; i < 7; i++) doc.text(DOW[(i + ws) % 7][0], mx + mcw * i + mcw / 2, my + 11 * s, { align: 'center' });
+    if (o.weekNums) {
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(6 * s); T(MUT);
+      for (let r = 0; r * 7 < mlead + mdays; r++) doc.text(String(weekNumber(new Date(y, m, 1 - mlead + r * 7), ws)), mx - 3 * s, my + 14 * s + r * mch + mch * .68, { align: 'right' });
+    }
     for (let dd = 1; dd <= mdays; dd++) {
       const i = mlead + dd - 1, bx = mx + (i % 7) * mcw, by = my + 14 * s + Math.floor(i / 7) * mch, kk = key(y, m, dd), hk = hol.get(kk);
       if (kk === k) { F(ACC); doc.rect(bx + 1, by + 1, mcw - 2, mch - 2, 'F'); T(WHITE); }
@@ -1672,7 +1727,7 @@ $('#cfList').addEventListener('click', async e => {
   if (act === 'keep') await keepOccurrence(o); else await moveOccurrence(o, act);
   renderConflicts(); render();
 });
-$('#openExport').onclick = () => { $('#xMsg').textContent = ''; $('#xTypeShade').checked = S.prefs.typeShade; updateExportUI(); open('export'); };
+$('#openExport').onclick = () => { $('#xMsg').textContent = ''; $('#xTypeShade').checked = S.prefs.typeShade; $('#xWeekNums').checked = !!S.prefs.weekNums; updateExportUI(); open('export'); };
 $$('.scrim').forEach(s => { s.addEventListener('click', e => { if (e.target === s) s.hidden = true; }); s.querySelector('.close').onclick = () => s.hidden = true; });
 
 $('#sHolColor').oninput = e => setPref({ holColor: e.target.value });
@@ -1681,6 +1736,7 @@ $('#sStr').oninput = e => setPref({ holStr: +e.target.value });
 $('#sWeekend').onchange = e => setPref({ weekend: e.target.checked });
 $('#sDispTz').onchange = e => setPref({ displayTz: e.target.value === LOCAL_TZ ? '' : e.target.value });
 $('#sTypeShade').onchange = e => setPref({ typeShade: e.target.checked });
+$('#sWeekNums').onchange = e => setPref({ weekNums: e.target.checked });
 $('#sHolShow').onchange = e => setHol({ show: e.target.checked });
 $('#sHolLabel').oninput = e => setHol({ label: e.target.value.trim() });
 $('#sHolObs').onchange = e => setHol({ observe: e.target.value });
@@ -1771,13 +1827,13 @@ function readExport() {
   let from = +$('#xFrom').value, to = +$('#xTo').value; if (from > to) [from, to] = [to, from];
   return { year: $('#xYear').checked, months: $('#xMonths').checked, days: $('#xDays').value, dayLayout: $('#xDayLayout').value, from, to, ys: rangeYs,
     size: $('#xSize').value, cw: parseFloat($('#xCW').value), ch: parseFloat($('#xCH').value), cu: $('#xCU').value,
-    orient: radioVal('xo'), margin: radioVal('xm'), textSize: radioVal('xt') || 'standard', evTitles: $('#xEvTitles').checked, typeShade: $('#xTypeShade').checked, gray: $('#xGray').checked, bookmarks: $('#xBookmarks').checked };
+    orient: radioVal('xo'), margin: radioVal('xm'), textSize: radioVal('xt') || 'standard', evTitles: $('#xEvTitles').checked, typeShade: $('#xTypeShade').checked, weekNums: $('#xWeekNums').checked, gray: $('#xGray').checked, bookmarks: $('#xBookmarks').checked };
 }
 function writeExport(o) {
   $('#xYear').checked = o.year; $('#xMonths').checked = o.months; $('#xDays').value = o.days; $('#xDayLayout').value = o.dayLayout;
   $('#xFrom').value = o.from; $('#xTo').value = o.to; rangeYs = o.ys || 0; if (PAPER[o.size] || o.size === 'custom') $('#xSize').value = o.size;
   $('#xCW').value = o.cw; $('#xCH').value = o.ch; $('#xCU').value = o.cu;
-  setRadio('xo', o.orient); setRadio('xm', o.margin); setRadio('xt', o.textSize || 'standard'); $('#xEvTitles').checked = o.evTitles; $('#xTypeShade').checked = o.typeShade !== false; $('#xGray').checked = o.gray; $('#xBookmarks').checked = o.bookmarks;
+  setRadio('xo', o.orient); setRadio('xm', o.margin); setRadio('xt', o.textSize || 'standard'); $('#xEvTitles').checked = o.evTitles; $('#xTypeShade').checked = o.typeShade !== false; $('#xWeekNums').checked = !!o.weekNums; $('#xGray').checked = o.gray; $('#xBookmarks').checked = o.bookmarks;
 }
 function matchPreset() {
   const o = readExport(), full = o.from === 0 && o.to === 11;
@@ -2363,14 +2419,131 @@ async function runOutlookExport() {
   btn.disabled = false;
 }
 
+/* --- backup & restore --- */
+const BACKUP_APP = 'yearplanner', BACKUP_VERSION = 1;
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+function backupData() {
+  let pdf = null; try { pdf = JSON.parse(localStorage.getItem(XKEY) || 'null'); } catch {}
+  return { app: BACKUP_APP, version: BACKUP_VERSION, savedAt: new Date().toISOString(), events: S.events, prefs: S.prefs, pdf: pdf || readExport() };
+}
+function describeData(events, prefs) {
+  const ev = Object.values(events), rep = ev.filter(e => e.repeat).length;
+  const hols = prefs.hol?.list?.length || 0, types = prefs.types?.length || 0;
+  return `${plural(ev.length, 'event')}${rep ? ` (${rep} repeating)` : ''}, ${plural(types, 'event type')}, ${plural(hols, 'holiday')}${prefs.hol && !prefs.hol.show ? ' (hidden)' : ''}`;
+}
+function updateBackupSummary() { $('#bkSummary').innerHTML = `This browser has ${esc(describeData(S.events, S.prefs))}.`; }
+async function runBackup() {
+  const msg = $('#bkMsg'), btn = $('#bkGo'), t = new Date();
+  btn.disabled = true; msg.className = 'msg'; msg.textContent = '';
+  const name = `year-planner-backup-${key(t.getFullYear(), t.getMonth(), t.getDate())}`;
+  const blob = type => new Blob([JSON.stringify(backupData(), null, 1)], { type });
+  try {
+    try { await saveFile(name + '.json', blob('application/json')); msg.textContent = `Saved ${name}.json. Keep it somewhere safe, such as cloud storage, or email it to yourself.`; }
+    catch (err) {
+      if (err?.code !== 'rejected_extension' && err?.code !== 'extension_not_enabled') throw err;
+      await saveFile(name + '.txt', blob('text/plain')); msg.textContent = `Saved ${name}.txt. Keep it somewhere safe; you can restore from it as it is.`;
+    }
+  } catch (err) {
+    msg.textContent = err?.code === 'declined' ? 'Download cancelled.' : 'The download didn’t go through. Try again in a moment.';
+    if (err?.code !== 'declined') msg.className = 'msg err';
+  }
+  btn.disabled = false;
+}
+let rsData = null; // { name, events, prefs, pdf, savedAt }
+// accepts a backup file, or the raw { events, prefs } this page keeps in local storage
+function parseBackup(text) {
+  let d; try { d = JSON.parse(text.replace(/^﻿/, '')); } catch { throw new Error('not-backup'); }
+  if (!isObj(d) || (d.app && d.app !== BACKUP_APP) || (!isObj(d.events) && !isObj(d.prefs))) throw new Error('not-backup');
+  if (+d.version > BACKUP_VERSION) throw new Error('newer');
+  const events = {};
+  for (const [k, e] of Object.entries(isObj(d.events) ? d.events : {})) {
+    if (!isObj(e) || typeof e.date !== 'string') continue;
+    const id = typeof e.id === 'string' && e.id ? e.id : k;
+    events[id] = { ...e, id };
+  }
+  const prefs = normalizePrefs(isObj(d.prefs) ? d.prefs : {});
+  if (!Array.isArray(prefs.types)) prefs.types = DEFAULT_TYPES;
+  if (!isObj(prefs.hol) || !Array.isArray(prefs.hol.list)) prefs.hol = makeHol('OR');
+  return { events, prefs, pdf: isObj(d.pdf) ? d.pdf : null, savedAt: d.savedAt };
+}
+async function readBackupFile(file) {
+  const msg = $('#rsMsg'); msg.className = 'msg'; msg.textContent = '';
+  if (!file) return;
+  let text; try { text = await file.text(); } catch { msg.textContent = 'That file couldn’t be opened.'; msg.className = 'msg err'; return; }
+  try { rsData = { name: file.name, ...parseBackup(text) }; }
+  catch (err) {
+    rsData = null; $('#rsPreview').hidden = true; $('#rsDropHint').textContent = 'or drop it here';
+    msg.textContent = err.message === 'newer' ? 'This backup was made by a newer version of the Year Planner. Reload the page to get the latest version, then try again.'
+      : 'That isn’t a Year Planner backup file. Choose a file made with Download backup. To bring in events from Outlook, use Import from Outlook.';
+    msg.className = 'msg err'; return;
+  }
+  $('#rsDropHint').textContent = file.name;
+  $('#rsPreview').hidden = false;
+  showRestorePreview();
+}
+function showRestorePreview() {
+  if (!rsData) return;
+  const merge = radioVal('rsMode') === 'merge', ids = Object.keys(rsData.events);
+  const fresh = ids.filter(id => !S.events[id]).length, dup = ids.length - fresh, here = Object.keys(S.events).length;
+  const newTypes = rsData.prefs.types.filter(t => !S.prefs.types.some(c => c.id === t.id)).length;
+  const when = rsData.savedAt && !isNaN(Date.parse(rsData.savedAt)) ? `, saved ${new Date(rsData.savedAt).toLocaleString()},` : '';
+  const bits = [`<b>${esc(rsData.name)}</b>${esc(when)} has ${esc(describeData(rsData.events, rsData.prefs))}.`,
+    `This browser has ${esc(describeData(S.events, S.prefs))}.`];
+  bits.push(merge ? `Merging adds ${plural(fresh, 'event')}${dup ? ` and skips ${dup} already here` : ''}${newTypes ? `, plus ${plural(newTypes, 'event type')}` : ''}.`
+    : `Replacing ${here ? `removes the ${plural(here, 'event')} here and ` : ''}restores the backup's events, holidays, event types and settings.`);
+  $('#rsSummary').innerHTML = bits.join('<br>');
+  const btn = $('#rsGo'); btn.classList.remove('armed', 'danger');
+  btn.disabled = merge && !fresh && !newTypes;
+  btn.textContent = merge ? (fresh ? `Add ${plural(fresh, 'event')}` : newTypes ? `Add ${plural(newTypes, 'event type')}` : 'Nothing to add') : 'Replace with backup';
+}
+async function runRestore() {
+  if (!rsData) return;
+  const msg = $('#rsMsg'), btn = $('#rsGo'), merge = radioVal('rsMode') === 'merge', src = rsData;
+  if (!merge && Object.keys(S.events).length && !btn.classList.contains('armed')) { btn.classList.add('armed', 'danger'); btn.textContent = 'Click again to replace everything'; return; }
+  btn.classList.remove('armed', 'danger'); btn.disabled = true; msg.className = 'msg'; msg.textContent = '';
+  let sets, dels = [];
+  if (merge) {
+    sets = Object.values(src.events).filter(e => !S.events[e.id]);
+    const newTypes = src.prefs.types.filter(t => !S.prefs.types.some(c => c.id === t.id));
+    for (const e of sets) S.events[e.id] = e;
+    if (newTypes.length) setPref({ types: [...S.prefs.types, ...newTypes] });
+  } else {
+    dels = Object.keys(S.events).filter(id => !src.events[id]);
+    sets = Object.values(src.events);
+    S.events = { ...src.events };
+    S.prefs = normalizePrefs(src.prefs);
+    for (const k in holCache) delete holCache[k];
+    if (src.pdf) { writeExport({ ...readExport(), ...src.pdf }); matchPreset(); updateExportUI(); }
+    syncSettingsUI(); persistPrefs();
+  }
+  lsWrite(); render();
+  const total = sets.length + dels.length;
+  if (coll && total) msg.textContent = 'Saving to your account…';
+  const r1 = await writeMany(dels, 'delete', d => { msg.textContent = `Saving to your account… ${d} of ${total}`; });
+  const r2 = await writeMany(sets, 'set', d => { msg.textContent = `Saving to your account… ${dels.length + d} of ${total}`; });
+  const failed = r1.failed + r2.failed;
+  if (r2.quota) { msg.textContent = 'Your calendar storage is full, so some events weren’t saved to your account. They’re saved in this browser.'; msg.className = 'msg err'; }
+  else if (failed) { msg.textContent = `Restored in this browser, but ${plural(failed, 'change')} couldn’t be saved to your account. Restore again to retry.`; msg.className = 'msg err'; }
+  else msg.textContent = merge ? `Added ${plural(sets.length, 'event')} from ${src.name}.` : `Restored ${plural(sets.length, 'event')} and all settings from ${src.name}.`;
+  updateBackupSummary(); showRestorePreview(); showUndo();
+}
+
 /* --- wiring --- */
-$('#openOutlook').onclick = () => { $('#olMsg').textContent = ''; $('#olExpMsg').textContent = ''; showUndo(); updateOutlookExport(); if (olFile) showImportPreview(); open('outlook'); };
-$$('input[name=olTab]').forEach(i => i.onchange = () => { $('#olImport').hidden = radioVal('olTab') !== 'import'; $('#olExport').hidden = radioVal('olTab') !== 'export'; updateOutlookExport(); showUndo(); });
+$('#openOutlook').onclick = () => { $('#olMsg').textContent = ''; $('#olExpMsg').textContent = ''; $('#bkMsg').textContent = ''; $('#rsMsg').textContent = ''; updateBackupSummary(); showRestorePreview(); showUndo(); updateOutlookExport(); if (olFile) showImportPreview(); open('outlook'); };
+$$('input[name=olTab]').forEach(i => i.onchange = () => { const t = radioVal('olTab'); $('#olImport').hidden = t !== 'import'; $('#olExport').hidden = t !== 'export'; $('#olBackup').hidden = t !== 'backup'; updateOutlookExport(); updateBackupSummary(); showRestorePreview(); showUndo(); });
 $('#olFile').onchange = e => readImportFile(e.target.files[0]);
 const drop = $('#olDrop');
 ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', e => readImportFile(e.dataTransfer.files[0]));
+const rsDrop = $('#rsDrop');
+['dragenter', 'dragover'].forEach(t => rsDrop.addEventListener(t, e => { e.preventDefault(); rsDrop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => rsDrop.addEventListener(t, e => { e.preventDefault(); rsDrop.classList.remove('over'); }));
+rsDrop.addEventListener('drop', e => readBackupFile(e.dataTransfer.files[0]));
+$('#rsFile').onchange = e => { readBackupFile(e.target.files[0]); e.target.value = ''; };
+$$('input[name=rsMode]').forEach(i => i.onchange = showRestorePreview);
+$('#bkGo').onclick = runBackup;
+$('#rsGo').onclick = runRestore;
 $('#olPreview').addEventListener('change', e => { if (e.target.id !== 'olGo') showImportPreview(); });
 $('#olGo').onclick = runImport;
 $('#olUndo').onclick = undoImport;

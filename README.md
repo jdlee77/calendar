@@ -19,6 +19,7 @@ No sign-up and no server. Everything you add stays in your own browser.
   - **Where you see them:** events that land on a holiday are flagged on the year view and in the day view. A banner lists them all, with one-click "move to the workday before or after" and "keep it" buttons.
   - **Repeating events:** each series can keep holiday dates and warn you, skip them, or move them to the workday before or after.
   - **Moving one date:** any single event, or one date of a series, can be moved on its own.
+- **Week numbers.** Turn on week numbers in Settings to show them beside each week on the year view, in the day view, and in PDFs. Weeks that start on Monday use ISO 8601 numbering. Weeks that start on Sunday count the week with January 1 as week 1.
 - **Time zones.** Each event has its own time zone, which defaults to your computer's. Times are shown converted to your time zone (or one you choose in Settings), so a 12 pm New York call shows as 9 am in Los Angeles.
 - **Event types.** Name your own types (Team meeting, Client meeting, Deadline, and so on) and pick a color for each. Optionally shade days on the year view by type. Days with several types split into bands.
 - **Holidays you control.** Start from US federal, Oregon state, Canada, UK (England and Wales), or Australia holidays, or from an empty list. Turn any holiday on or off, edit it, or add your own. Rules include a fixed date, "3rd Monday of January", "Monday on or before May 24", Easter-based dates, and one-time closures. Choose how weekend holidays are observed. Set the holiday shade and its name in the key.
@@ -35,7 +36,11 @@ No sign-up and no server. Everything you add stays in your own browser.
 
 ## Your data
 
-Events and settings are saved in your browser's local storage on the device you use. They aren't uploaded anywhere. Clearing your browser's site data erases them. To back up your calendar or move it to another device, use **Import & export → Export to Outlook**, then import that file on the other device.
+Events and settings are saved in your browser's local storage on the device you use. They aren't uploaded anywhere. Clearing your browser's site data erases them.
+
+To back up your calendar or move it to another browser or device, use **Import & export → Back up & restore → Download backup**. This saves one `.json` file with everything: events, repeat rules, each series' holiday rules (keep, skip or move), one-off moves, your holiday list and its rules, event types with their colors and shading, all settings, and your PDF export choices. To bring it back, open **Back up & restore** on the other device, choose the file, check the preview, then either **Replace** what's there or **Merge** (adds events you don't already have and skips the rest). Keep backups somewhere outside the browser, such as cloud storage.
+
+**Export to Outlook** is for getting events into Outlook, not for backups: Outlook can't hold holiday rules, moves, event type colors or settings, so those are lost.
 
 ## Run it yourself
 
