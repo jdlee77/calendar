@@ -281,6 +281,7 @@ input[type=number]{border:1px solid var(--line);border-radius:7px;background:var
             <span class="note" id="scopeNote"></span>
           </div>
           <div class="holwarn" id="holWarn" hidden></div>
+          <label class="field" id="lastRow"><span>Last day</span><input type="date" id="fLast"><span class="note" id="fLastNote"></span></label>
           <div class="row" id="timeRow">
             <label class="field"><span>Starts</span><input type="time" id="fStart" value="09:00"></label>
             <label class="field"><span>Ends</span><input type="time" id="fEnd" value="10:00"></label>
@@ -684,9 +685,11 @@ function holidays(y) {
 
 /* ---------- events helpers ---------- */
 /* Events are stored once. A repeating event (a series) carries a `repeat` rule and per-date `exceptions`
-   ({deleted} | {date, start, end, allDay, title, notes, type, color, ack}); the dates it lands on are worked out
+   ({deleted} | {date, days, start, end, allDay, title, notes, type, color, ack}); the dates it lands on are worked out
    for whatever range is on screen. Times are wall-clock times in the event's own time zone (`tz`) and are
-   converted to the display time zone when shown. */
+   converted to the display time zone when shown.
+   An event's span is `days` long (1 when absent): it runs from `date` to date + days - 1. A timed multi-day event's
+   start time belongs to its first day and its end time to its last day. */
 const displayTz = () => S.prefs.displayTz || LOCAL_TZ;
 const dayNum = d => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
 const isWeekendKey = k => { const w = parse(k).getDay(); return w === 0 || w === 6; };
@@ -737,9 +740,16 @@ function seriesDates(e, fromKey, toKey) {
   return out;
 }
 const OCC_FIELDS = ['title', 'notes', 'type', 'color'];
+const MAX_SPAN = 366;
+const spanOf = (e, ex) => Math.min(MAX_SPAN, Math.max(1, ex?.days ?? e.days ?? 1));
+// the longest span any occurrence of an event can have, so ranges can look back far enough to catch it
+const maxSpanOf = e => Math.max(spanOf(e), ...Object.values(e.exceptions || {}).map(x => spanOf(e, x)));
+const daysBetween = (a, b) => dayNum(parse(b)) - dayNum(parse(a));
+// Every occurrence whose span overlaps fromKey..toKey. Its `date` is its first day and `last` its last day,
+// both in the display time zone.
 function expandEvent(e, fromKey, toKey) {
   const disp = displayTz(), out = [];
-  const keys = e.repeat ? seriesDates(e, addDays(fromKey, -10), addDays(toKey, 10)) : [e.date];
+  const keys = e.repeat ? seriesDates(e, addDays(fromKey, -10 - maxSpanOf(e)), addDays(toKey, 10)) : [e.date];
   for (const occKey of keys) {
     const ex = e.repeat ? e.exceptions?.[occKey] : null;
     if (ex?.deleted) continue;
@@ -749,15 +759,19 @@ function expandEvent(e, fromKey, toKey) {
       wallDate = workdayFrom(wallDate, e.holidayRule === 'before' ? -1 : 1); shiftedFrom = occKey; byRule = true;
     }
     const allDay = ex?.allDay ?? e.allDay, ws = allDay ? '' : (ex?.start ?? e.start), we = allDay ? '' : (ex?.end ?? e.end);
-    let date = wallDate, start = ws, end = we;
+    const span = spanOf(e, ex), wallLast = addDays(wallDate, span - 1);
+    let date = wallDate, start = ws, end = we, last = wallLast;
     const tz = e.tz || disp;
     if (!allDay && ws && tz !== disp) {
+      // timed events count their days in the display time zone
       const a = convertWall(wallDate, ws, tz, disp); date = a.date; start = a.time;
-      if (we) { const b = convertWall(wallDate, we, tz, disp); end = b.date === date ? b.time : b.date > date ? '23:59' : ''; }
+      if (we) { const b = convertWall(wallLast, we, tz, disp); last = b.date; end = b.time; } else last = date;
     }
-    if (date < fromKey || date > toKey) continue;
-    const o = { ...e, date, start, end, allDay, occKey: e.repeat ? occKey : null, recurring: !!e.repeat, shiftedFrom, byRule,
-      wall: { date: wallDate, start: ws, end: we }, tzDiff: !allDay && !!ws && tz !== disp, base: e };
+    if (!allDay && last > date && end === '00:00') { last = addDays(last, -1); end = '23:59'; } // ends exactly at midnight
+    if (last < date) last = date;
+    if (last < fromKey || date > toKey) continue;
+    const o = { ...e, date, last, days: daysBetween(date, last) + 1, start, end, allDay, occKey: e.repeat ? occKey : null, recurring: !!e.repeat, shiftedFrom, byRule,
+      wall: { date: wallDate, start: ws, end: we, last: wallLast, days: span }, tzDiff: !allDay && !!ws && tz !== disp, base: e };
     if (ex) for (const f of OCC_FIELDS) if (ex[f] !== undefined) o[f] = ex[f];
     o.holiday = holidayOn(date);
     o.acked = !!o.holiday && (e.repeat ? ex?.ack : e.holAck) === date;
@@ -765,12 +779,38 @@ function expandEvent(e, fromKey, toKey) {
   }
   return out;
 }
-const sortOcc = list => list.sort((a, b) => (a.allDay === b.allDay ? 0 : a.allDay ? -1 : 1) || (toMin(a.start) ?? 0) - (toMin(b.start) ?? 0) || a.title.localeCompare(b.title));
+// multi-day events first (earliest start first) so a trip keeps its place in each day box, then all day, then by time
+const sortOcc = list => list.sort((a, b) => ((b.dayCount > 1) - (a.dayCount > 1)) || (a.dayCount > 1 && (a.occ?.date || a.date).localeCompare(b.occ?.date || b.date)) ||
+  (a.allDay === b.allDay ? 0 : a.allDay ? -1 : 1) || (toMin(a.start) ?? 0) - (toMin(b.start) ?? 0) || a.title.localeCompare(b.title));
 const expandAll = (fromKey, toKey) => Object.values(S.events).flatMap(e => expandEvent(e, fromKey, toKey));
-function eventsOn(k) { return sortOcc(expandAll(k, k)); }
-function byDate(y = S.year) { const m = {}; for (const o of expandAll(...pRange(y))) (m[o.date] ||= []).push(o); for (const k in m) sortOcc(m[k]); return m; }
+// How occurrence o looks on day k of its span. A one-day occurrence is returned as is. Other days get their own
+// times (a timed event runs to midnight on its first day, fills the days between, and starts at midnight on its last
+// day) and point back to the whole occurrence through `occ`. Only the first day carries the holiday warning.
+function dayView(o, k) {
+  if (o.days <= 1) return o;
+  const i = daysBetween(o.date, k), lastDay = k === o.last;
+  const v = { ...o, occ: o, day: k, dayIdx: i, dayCount: o.days, holiday: i ? null : o.holiday };
+  if (!o.allDay) Object.assign(v, !i ? { end: '23:59' } : lastDay ? { start: '00:00' } : { allDay: true, start: '', end: '' });
+  return v;
+}
+const spanNote = e => e.dayCount > 1 ? `Day ${e.dayIdx + 1} of ${e.dayCount}` : '';
+const dayTitle = e => e.title + (e.dayCount > 1 ? ` (day ${e.dayIdx + 1} of ${e.dayCount})` : '');
+const startsIn = (o, from, to) => o.date >= from && o.date <= to;
+function eventsOn(k) { return sortOcc(expandAll(k, k).map(o => dayView(o, k))); }
+function byDate(y = S.year) {
+  const [from, to] = pRange(y), m = {};
+  for (const o of expandAll(from, to)) for (let k = o.date < from ? from : o.date; k <= o.last && k <= to; k = addDays(k, 1)) (m[k] ||= []).push(dayView(o, k));
+  for (const k in m) sortOcc(m[k]);
+  return m;
+}
 const conflictOf = o => o.holiday && !o.acked;
-function yearConflicts(y = S.year) { return expandAll(...pRange(y)).filter(conflictOf).sort((a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || '')); }
+function yearConflicts(y = S.year) { const [from, to] = pRange(y); return expandAll(from, to).filter(o => conflictOf(o) && startsIn(o, from, to)).sort((a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || '')); }
+// shortest gap in days between two dates of a repeat pattern starting on startKey
+function repeatGap(r, startKey) {
+  const ds = seriesDates({ date: startKey, repeat: { ...r, endType: 'never' } }, startKey, addDays(startKey, 800));
+  let g = Infinity; for (let i = 1; i < ds.length; i++) g = Math.min(g, daysBetween(ds[i - 1], ds[i]));
+  return g;
+}
 
 /* repeat rule text */
 const WD_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -848,7 +888,7 @@ function renderYear() {
       // holiday-only days keep their class shading; days with a shaded event type get side-by-side bands
       const bg = typeBands.length
         ? ` style="background:linear-gradient(90deg,${bands.map((b, j) => `${b} ${(j * 100 / bands.length).toFixed(2)}% ${((j + 1) * 100 / bands.length).toFixed(2)}%`).join(',')}),var(--paper)"` : '';
-      const shown = list.slice(0, 3).map(e => `<span class="chip"><b style="background:${evColor(e)}"></b><span>${esc(e.title)}</span></span>`).join('');
+      const shown = list.slice(0, 3).map(e => `<span class="chip"${e.dayCount > 1 ? ` title="${esc(dayTitle(e))}"` : ''}><b style="background:${evColor(e)}"></b><span>${esc(e.title)}</span></span>`).join('');
       const more = list.length > 3 ? `<span class="more">+${list.length - 3} more</span>` : '';
       const label = `${WEEKDAYS[wd]}, ${MONTHS[m]} ${d}${h ? ', ' + h.name : ''}${list.length ? `, ${list.length} event${list.length > 1 ? 's' : ''}` : ''}${conf ? `, ${conf} on a holiday` : ''}`;
       cells += `<button class="${cls.join(' ')}" data-date="${k}" aria-label="${esc(label)}"${bg}><span class="n">${d}</span>${shown}${more}${h ? `<span class="hname">${esc(h.name)}</span>` : ''}</button>`;
@@ -905,7 +945,7 @@ function renderDay() {
   if (!list.length) $('#allDay').innerHTML = '<p class="empty">No events yet. Add one with the form, or click an hour below.</p>';
 }
 function evBtn(e, allDay, style = '') {
-  const t = allDay ? 'All day' : `${fmtTime(e.start)}${e.end ? '–' + fmtTime(e.end) : ''}`;
+  const t = [allDay ? 'All day' : `${fmtTime(e.start)}${e.end ? '–' + fmtTime(e.end) : ''}`, spanNote(e)].filter(Boolean).join(' · ');
   const tn = typeOf(e)?.name, sel = S.editId === e.id && (!e.recurring || S.editOcc === e.occKey);
   const extra = [e.tzDiff ? `${fmtTime(e.wall.start)} ${tzAbbr(e.tz, instantOf(e.wall.date, e.wall.start, e.tz))}` : '', e.shiftedFrom ? `moved from ${fmtDay(e.shiftedFrom)}` : ''].filter(Boolean).join(' · ');
   const ic = (conflictOf(e) ? '<span class="ic" title="On a holiday">⚠</span>' : '') + (e.recurring ? '<span class="ic" title="Repeating event">↻</span>' : '');
@@ -915,6 +955,7 @@ function buildHours() {
   $('#hours').innerHTML = Array.from({ length: 24 }, (_, h) => `<div class="hr" data-h="${h}"><label>${h === 0 ? '12am' : h < 12 ? h + 'am' : h === 12 ? '12pm' : (h - 12) + 'pm'}</label></div>`).join('');
 }
 function fillForm(e) {
+  e = e?.occ || e; // a day of a multi-day event edits the whole occurrence
   S.editId = e ? e.id : null; S.editOcc = e?.recurring ? e.occKey : null; S.editObj = e || null;
   const base = e ? S.events[e.id] : null, r = base?.repeat;
   $('#formTitle').textContent = e ? (e.recurring ? 'Edit repeating event' : 'Edit event') : 'New event';
@@ -923,6 +964,7 @@ function fillForm(e) {
   $('#fTitle').value = e?.title || '';
   $('#fAllDay').checked = !!e?.allDay;
   $('#fStart').value = (e ? e.wall.start : '') || '09:00'; $('#fEnd').value = (e ? e.wall.end : '') || '10:00';
+  $('#fLast').min = e ? e.wall.date : S.day; $('#fLast').value = e ? e.wall.last : S.day;
   $('#fNotes').value = e?.notes || '';
   renderTypeSelect(e ? (typeOf(e)?.id || '') : (S.lastType && S.prefs.types.some(t => t.id === S.lastType) ? S.lastType : S.prefs.types[0]?.id || ''));
   if (!$('#fTz').options.length) $('#fTz').innerHTML = tzOptions();
@@ -962,6 +1004,8 @@ function readRepeat() {
 function updateFormUI() {
   const e = S.editObj, one = !!e?.recurring && radioVal('fScope') === 'one', allDay = $('#fAllDay').checked;
   $('#timeRow').hidden = allDay; $('#tzRow').hidden = allDay || one;
+  const firstDay = e ? e.wall.date : S.day, lastDay = $('#fLast').value, nDays = lastDay ? daysBetween(firstDay, lastDay) + 1 : 1;
+  $('#fLastNote').textContent = nDays > 1 ? `${plural(nDays, 'day')}, ${fmtDay(firstDay)} to ${fmtDay(lastDay)}.${allDay ? '' : ` Starts at ${fmtTime($('#fStart').value)} on the first day and ends at ${fmtTime($('#fEnd').value)} on the last.`}` : '';
   $('#repeatRow').hidden = one;
   const v = $('#fRepeat').value;
   $('#repeatBox').hidden = one || !v;
@@ -1370,7 +1414,7 @@ function buildPDF(o) {
       let budget = cap - (list.length > n ? 1 : 0);
       for (let j = 0; j < n; j++) {
         const e = list[j];
-        const txt = pdfText((c.times && !e.allDay && e.start ? fmtTime(e.start) + ' ' : '') + e.title);
+        const txt = pdfText((c.times && !e.allDay && e.start && !e.dayIdx ? fmtTime(e.start) + ' ' : '') + e.title);
         let lines = doc.splitTextToSize(txt, textW);
         const per = Math.max(1, Math.min(3, budget - (n - 1 - j)));
         if (lines.length > per) lines = [...lines.slice(0, per - 1), fit(lines.slice(per - 1).join(' '), textW)];
@@ -1521,7 +1565,7 @@ function buildPDF(o) {
       doc.setFont('helvetica', 'normal'); doc.setFontSize(10 * s); T(MUT);
       doc.text(e.allDay ? 'All day' : pdfText(`${fmtTime(e.start)}${e.end ? ' - ' + fmtTime(e.end) : ''}`), L + 9 * s, cy);
       doc.setFont('helvetica', 'bold'); doc.setFontSize(11.5 * s); T(INK);
-      doc.splitTextToSize(pdfText(e.title), textW).forEach(ln => { doc.text(ln, L + timeW, cy); cy += 14 * s; });
+      doc.splitTextToSize(pdfText(dayTitle(e)), textW).forEach(ln => { doc.text(ln, L + timeW, cy); cy += 14 * s; });
       if (e.notes) {
         doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5 * s); T([60, 70, 85]);
         for (const ln of doc.splitTextToSize(pdfText(e.notes), textW)) { if (cy > h - M - 50 * s) break; doc.text(ln, L + timeW, cy); cy += 12 * s; }
@@ -1547,7 +1591,7 @@ function buildPDF(o) {
     doc.setFont('helvetica', 'bold'); doc.setFontSize(7 * s); T(MUT); doc.text('ALL DAY', L + 3 * s, y0 + 12 * s);
     all.forEach((e, i) => {
       F(evC(e)); doc.rect(L + labW + 2 * s, y0 + 4 * s + i * adRow, 3 * s, 10 * s, 'F');
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(9 * s); T(INK); doc.text(fit(e.title, leftW - labW - 12 * s), L + labW + 9 * s, y0 + 12 * s + i * adRow);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(9 * s); T(INK); doc.text(fit(dayTitle(e), leftW - labW - 12 * s), L + labW + 9 * s, y0 + 12 * s + i * adRow);
     });
     y0 += adH + 6 * s;
     const items = timed.map(e => { const st = toMin(e.start); let en = toMin(e.end); if (en == null || en <= st) en = st + 60; return { e, s: st, en: Math.min(en, 1440) }; }).sort((a, b) => a.s - b.s || b.en - a.en);
@@ -1572,7 +1616,7 @@ function buildPDF(o) {
       F(mixWhite(evColor(it.e), .2)); doc.rect(ex, ey, cw - 2 * s, eh, 'F');
       F(evC(it.e)); doc.rect(ex, ey, 2.5 * s, eh, 'F');
       doc.setFont('helvetica', 'bold'); doc.setFontSize(Math.min(8.5 * s, eh * .7)); T(INK);
-      doc.text(fit(it.e.title, cw - 10 * s), ex + 6 * s, ey + Math.min(9.5 * s, eh * .78));
+      doc.text(fit(dayTitle(it.e), cw - 10 * s), ex + 6 * s, ey + Math.min(9.5 * s, eh * .78));
       if (eh > 22 * s) { doc.setFont('helvetica', 'normal'); doc.setFontSize(7 * s); T(MUT); doc.text(pdfText(`${fmtTime(it.e.start)}${it.e.end ? ' - ' + fmtTime(it.e.end) : ''}`), ex + 6 * s, ey + 19 * s); }
     }
     // priorities, event notes, notes
@@ -1643,7 +1687,7 @@ $('#dayView').addEventListener('click', e => {
 });
 $('#fDays').innerHTML = WD_SHORT.map((d, i) => `<label><input type="checkbox" value="${i}" aria-label="${WEEKDAYS[i]}"><span>${d.slice(0, 2)}</span></label>`).join('');
 $('#evForm').addEventListener('change', e => { if (!e.target.closest('#holWarn, #moveBox')) updateFormUI(); });
-$('#evForm').addEventListener('input', e => { if (/fStart|fEnd|fInterval|fCount/.test(e.target.id)) updateFormUI(); });
+$('#evForm').addEventListener('input', e => { if (/fStart|fEnd|fLast|fInterval|fCount/.test(e.target.id)) updateFormUI(); });
 $('#evForm').addEventListener('click', async e => {
   const o = S.editObj; if (!o) return;
   const to = e.target.closest('[data-move-to]')?.dataset.moveTo || e.target.closest('[data-move]')?.dataset.to || (e.target.closest('#moveGo') ? $('#fMoveTo').value : null);
@@ -1694,9 +1738,20 @@ $('#evForm').addEventListener('submit', async e => {
   const msg = $('#formMsg');
   if (!title) { msg.textContent = 'Give the event a title.'; msg.className = 'msg err'; return; }
   if (!allDay && !start) { msg.textContent = 'Pick a start time, or tick All day.'; msg.className = 'msg err'; return; }
-  if (!allDay && end && toMin(end) <= toMin(start)) { msg.textContent = 'The end time must be after the start time.'; msg.className = 'msg err'; return; }
-  const base = S.editId ? S.events[S.editId] : null, o = S.editObj;
-  const fields = { title, allDay, start: allDay ? '' : start, end: allDay ? '' : end, notes: $('#fNotes').value.trim(), type: $('#fType').value,
+  const base = S.editId ? S.events[S.editId] : null, o = S.editObj, firstDay = o ? o.wall.date : S.day, lastDay = $('#fLast').value || firstDay;
+  const days = daysBetween(firstDay, lastDay) + 1;
+  const fail = t => { msg.textContent = t; msg.className = 'msg err'; };
+  if (days < 1) return fail('The last day can’t be before the first day.');
+  if (days > MAX_SPAN) return fail(`An event can last up to ${MAX_SPAN} days.`);
+  if (!allDay && days > 1 && !end) return fail('Pick an end time for an event that ends on a later day.');
+  if (!allDay && days === 1 && end && toMin(end) <= toMin(start)) return fail('The end time must be after the start time. For an overnight event, set the last day to the next day.');
+  const series = !(base && o?.recurring && radioVal('fScope') === 'one'), repeatNow = series ? readRepeat() : base?.repeat;
+  if (repeatNow && days > 1) {
+    // like Outlook: an occurrence must end before the next one starts
+    const len = allDay ? days : days - 1 + ((toMin(end) ?? 0) - (toMin(start) ?? 0)) / 1440, gap = repeatGap(repeatNow, series ? (base ? base.date : S.day) : base.date);
+    if (len > gap) return fail(`This event lasts ${plural(days, 'day')} but repeats every ${plural(gap, 'day')}, so the dates would overlap. Make it shorter or repeat less often.`);
+  }
+  const fields = { title, allDay, days: days > 1 ? days : undefined, start: allDay ? '' : start, end: allDay ? '' : end, notes: $('#fNotes').value.trim(), type: $('#fType').value,
     color: S.prefs.types.find(t => t.id === $('#fType').value)?.color || base?.color || '#5a6878' };
   if (fields.type) S.lastType = fields.type;
   let ev, note;
@@ -1704,6 +1759,7 @@ $('#evForm').addEventListener('submit', async e => {
     // only this date: store the differences as an exception
     const ex = { ...(base.exceptions?.[o.occKey] || {}) };
     for (const f of ['title', 'allDay', 'start', 'end', 'notes', 'type', 'color']) { if (fields[f] !== base[f]) ex[f] = fields[f]; else delete ex[f]; }
+    if (days !== spanOf(base)) ex.days = days; else delete ex.days;
     ev = { ...base, exceptions: { ...(base.exceptions || {}), [o.occKey]: ex } };
     note = 'Saved for this date only.';
   } else {
@@ -1711,6 +1767,7 @@ $('#evForm').addEventListener('submit', async e => {
     ev = { ...(base || {}), id: base ? base.id : 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), date: base ? base.date : S.day, ...fields,
       tz: allDay ? (base?.tz || LOCAL_TZ) : ($('#fTz').value || LOCAL_TZ), repeat, holidayRule: repeat ? $('#fHolRule').value : undefined };
     if (!repeat) { delete ev.exceptions; delete ev.holidayRule; }
+    if (!fields.days) delete ev.days;
     note = base ? (base.repeat ? 'Saved for the whole series.' : 'Changes saved.') : 'Event added.';
     if (repeat) note += ' ' + repeatText(repeat, ev.date, ev.holidayRule);
   }
@@ -1718,7 +1775,7 @@ $('#evForm').addEventListener('submit', async e => {
   const again = eventsOn(S.day).find(x => x.id === ev.id && (!o?.recurring || x.occKey === o.occKey)) || eventsOn(S.day).find(x => x.id === ev.id) || null;
   fillForm(again); renderDay();
   if (!again) note += ' It no longer falls on this day.';
-  if (ev.repeat) { const n = expandEvent(ev, ...pRange()).filter(conflictOf).length; if (n) note += ` ⚠ ${plural(n, 'date')} in ${pLabel()} ${n === 1 ? 'falls' : 'fall'} on a holiday.`; }
+  if (ev.repeat) { const n = expandEvent(ev, ...pRange()).filter(x => conflictOf(x) && startsIn(x, ...pRange())).length; if (n) note += ` ⚠ ${plural(n, 'date')} in ${pLabel()} ${n === 1 ? 'falls' : 'fall'} on a holiday.`; }
   else if (again && conflictOf(again)) note += ` ⚠ This is on ${again.holiday.name}.`;
   msg.textContent = note; msg.className = 'msg';
 });
@@ -2066,19 +2123,19 @@ function expandRRule(v, fromKey, toKey, skip) {
   return out;
 }
 const hhmm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-// Turn one event start into calendar items (all-day events that span days get one item per day).
+// Turn one event start into a calendar item. An event that spans days stays one item with a `days` span.
 function occurrenceItems(base, st, durMs, allDay, fromKey, toKey) {
-  const items = [];
-  if (allDay) {
-    const days = Math.min(62, Math.max(1, Math.round(durMs / 86400000)));
-    for (let i = 0; i < days; i++) { const k = addDays(fmt(st), i); if (k >= fromKey && k <= toKey) items.push({ ...base, date: k, allDay: true, start: '', end: '', uid: base.uid ? `${base.uid}|${k}` : '' }); }
-  } else {
-    const k = fmt(st); if (k < fromKey || k > toKey) return items;
-    const en = new Date(st.getTime() + Math.max(0, durMs));
-    const end = durMs <= 0 ? '' : fmt(en) === k ? hhmm(en) : '23:59';
-    items.push({ ...base, date: k, allDay: false, start: hhmm(st), end, uid: base.uid ? `${base.uid}|${k}` : '' });
+  const k = fmt(st);
+  let days = 1, end = '';
+  if (allDay) days = Math.min(MAX_SPAN, Math.max(1, Math.round(durMs / 86400000)));
+  else if (durMs > 0) {
+    const en = new Date(st.getTime() + durMs), ek = fmt(en), midnight = ek > k && hhmm(en) === '00:00';
+    days = Math.min(MAX_SPAN, daysBetween(k, ek) + (midnight ? 0 : 1));
+    end = midnight ? '23:59' : hhmm(en);
+    if (days === 1 && end <= hhmm(st)) end = '23:59';
   }
-  return items;
+  if (k > toKey || addDays(k, days - 1) < fromKey) return [];
+  return [{ ...base, date: k, days, allDay, start: allDay ? '' : hhmm(st), end: allDay ? '' : end, uid: base.uid ? `${base.uid}|${k}` : '' }];
 }
 function icsItems(vevents, fromKey, toKey) {
   const overrides = new Map();
@@ -2247,7 +2304,7 @@ async function runImport() {
   if (plan.newTypes.length) setPref({ types: [...S.prefs.types, ...plan.newTypes] });
   const batch = 'b' + Date.now().toString(36);
   const evs = plan.fresh.map((it, i) => ({ id: 'o' + Date.now().toString(36) + i.toString(36) + Math.random().toString(36).slice(2, 6),
-    date: it.date, title: it.title.slice(0, 140), allDay: it.allDay, start: it.start, end: it.end, notes: it.notes.slice(0, 4000), type: it.type, color: it.color,
+    date: it.date, ...(it.days > 1 ? { days: it.days } : {}), title: it.title.slice(0, 140), allDay: it.allDay, start: it.start, end: it.end, notes: it.notes.slice(0, 4000), type: it.type, color: it.color,
     uid: it.uid, source: 'outlook', batch, tz: LOCAL_TZ }));
   for (const e of evs) S.events[e.id] = e;
   lsWrite(); render();
@@ -2299,7 +2356,7 @@ function exportRange() {
 }
 function exportList() {
   const [from, to] = exportRange(), skip = $('#olSkipOutlook').checked;
-  return Object.values(S.events).filter(e => !(skip && e.source === 'outlook') && (e.repeat ? expandEvent(e, from, to).length : e.date >= from && e.date <= to))
+  return Object.values(S.events).filter(e => !(skip && e.source === 'outlook') && (e.repeat ? expandEvent(e, from, to).length : e.date <= to && addDays(e.date, spanOf(e) - 1) >= from))
     .sort((a, b) => a.date.localeCompare(b.date) || (a.allDay ? -1 : 0) - (b.allDay ? -1 : 0) || (a.start || '').localeCompare(b.start || ''));
 }
 function exportHolidays() {
@@ -2308,8 +2365,8 @@ function exportHolidays() {
   return years.flatMap(y => [...pHolidays(y)].map(([k, h]) => ({ date: k, name: h.name })));
 }
 function timedRange(e) {
-  const st = instantOf(e.date, e.start || '09:00', e.tz), sm = toMin(e.start) ?? 540, em = toMin(e.end);
-  const en = em != null && em > sm ? instantOf(e.date, e.end, e.tz) : new Date(st.getTime() + 3600000);
+  const days = e.days || 1, st = instantOf(e.date, e.start || '09:00', e.tz), sm = toMin(e.start) ?? 540, em = toMin(e.end);
+  const en = em != null && (days > 1 || em > sm) ? instantOf(addDays(e.date, days - 1), e.end, e.tz) : new Date(st.getTime() + 3600000);
   return [st, en];
 }
 function icsRRule(e) {
@@ -2323,10 +2380,11 @@ function icsRRule(e) {
   return 'RRULE:' + p.join(';');
 }
 // one VEVENT body (dates, text, category) for a date/time of an event
-function icsEventLines(e, date, start, end, allDay, title, notes, type) {
+function icsEventLines(e, date, start, end, allDay, title, notes, type, days = 1) {
   const { loc, desc } = splitLocation(notes), t = typeOf({ ...e, type }), L = [];
-  if (allDay) L.push(`DTSTART;VALUE=DATE:${icsDate(date)}`, `DTEND;VALUE=DATE:${icsDate(addDays(date, 1))}`, 'X-MICROSOFT-CDO-ALLDAYEVENT:TRUE', 'TRANSP:TRANSPARENT');
-  else { const [st, en] = timedRange({ date, start, end, tz: e.tz }); L.push(`DTSTART:${icsUTC(st)}`, `DTEND:${icsUTC(en)}`, 'TRANSP:OPAQUE', 'X-MICROSOFT-CDO-BUSYSTATUS:BUSY'); }
+  // an all-day DTEND is the day after the last day
+  if (allDay) L.push(`DTSTART;VALUE=DATE:${icsDate(date)}`, `DTEND;VALUE=DATE:${icsDate(addDays(date, days))}`, 'X-MICROSOFT-CDO-ALLDAYEVENT:TRUE', 'TRANSP:TRANSPARENT');
+  else { const [st, en] = timedRange({ date, start, end, days, tz: e.tz }); L.push(`DTSTART:${icsUTC(st)}`, `DTEND:${icsUTC(en)}`, 'TRANSP:OPAQUE', 'X-MICROSOFT-CDO-BUSYSTATUS:BUSY'); }
   L.push(`SUMMARY:${icsEscape(title)}`);
   if (desc.trim()) L.push(`DESCRIPTION:${icsEscape(desc.trim())}`);
   if (loc) L.push(`LOCATION:${icsEscape(loc)}`);
@@ -2338,7 +2396,7 @@ function buildICS(list, hols) {
   const [from, to] = exportRange();
   for (const e of list) {
     const uid = `UID:${e.id}@year-planner`;
-    if (!e.repeat) { L.push('BEGIN:VEVENT', uid, `DTSTAMP:${stamp}`, ...icsEventLines(e, e.date, e.start, e.end, e.allDay, e.title, e.notes, e.type), 'END:VEVENT'); continue; }
+    if (!e.repeat) { L.push('BEGIN:VEVENT', uid, `DTSTAMP:${stamp}`, ...icsEventLines(e, e.date, e.start, e.end, e.allDay, e.title, e.notes, e.type, spanOf(e)), 'END:VEVENT'); continue; }
     // a series: one repeating meeting, plus removed dates (EXDATE) and changed dates (RECURRENCE-ID)
     const recId = k => e.allDay ? `;VALUE=DATE:${icsDate(k)}` : `:${icsUTC(instantOf(k, e.start, e.tz))}`;
     const dates = seriesDates(e, e.date, to), shown = new Map(expandEvent(e, e.date, addDays(to, 10)).map(o => [o.occKey, o]));
@@ -2346,13 +2404,13 @@ function buildICS(list, hols) {
     for (const k of dates) {
       const ex = e.exceptions?.[k], o = shown.get(k);
       if (!o) { if (k >= from || ex?.deleted) exdates.push(k); continue; }
-      const changed = ex && OCC_FIELDS.concat(['date', 'start', 'end', 'allDay']).some(f => ex[f] !== undefined);
+      const changed = ex && OCC_FIELDS.concat(['date', 'days', 'start', 'end', 'allDay']).some(f => ex[f] !== undefined);
       if ((changed || o.byRule) && k >= from) overrides.push(o);
     }
-    L.push('BEGIN:VEVENT', uid, `DTSTAMP:${stamp}`, ...icsEventLines(e, e.date, e.start, e.end, e.allDay, e.title, e.notes, e.type), icsRRule(e));
+    L.push('BEGIN:VEVENT', uid, `DTSTAMP:${stamp}`, ...icsEventLines(e, e.date, e.start, e.end, e.allDay, e.title, e.notes, e.type, spanOf(e)), icsRRule(e));
     for (const k of exdates) L.push(`EXDATE${recId(k)}`);
     L.push('END:VEVENT');
-    for (const o of overrides) L.push('BEGIN:VEVENT', uid, `DTSTAMP:${stamp}`, `RECURRENCE-ID${recId(o.occKey)}`, ...icsEventLines(e, o.wall.date, o.wall.start, o.wall.end, o.allDay, o.title, o.notes, o.type), 'END:VEVENT');
+    for (const o of overrides) L.push('BEGIN:VEVENT', uid, `DTSTAMP:${stamp}`, `RECURRENCE-ID${recId(o.occKey)}`, ...icsEventLines(e, o.wall.date, o.wall.start, o.wall.end, o.allDay, o.title, o.notes, o.type, o.wall.days), 'END:VEVENT');
   }
   for (const h of hols) L.push('BEGIN:VEVENT', `UID:holiday-${icsDate(h.date)}-${h.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}@year-planner`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${icsDate(h.date)}`,
     `DTEND;VALUE=DATE:${icsDate(addDays(h.date, 1))}`, `SUMMARY:${icsEscape(h.name)}`, 'CATEGORIES:Holiday', 'TRANSP:TRANSPARENT', 'X-MICROSOFT-CDO-ALLDAYEVENT:TRUE', 'X-MICROSOFT-CDO-BUSYSTATUS:FREE', 'END:VEVENT');
@@ -2366,11 +2424,11 @@ function buildOutlookCSV(list, hols) {
   const rows = [['Subject', 'Start Date', 'Start Time', 'End Date', 'End Time', 'All day event', 'Reminder on/off', 'Categories', 'Description', 'Location', 'Show time as']];
   const [from, to] = exportRange();
   // a spreadsheet has no repeating rows, so each date of a series becomes its own row
-  const occs = list.flatMap(e => e.repeat ? expandEvent(e, from, to) : [{ ...e, wall: { date: e.date, start: e.start, end: e.end } }]).sort((a, b) => a.wall.date.localeCompare(b.wall.date));
+  const occs = list.flatMap(e => e.repeat ? expandEvent(e, from, to) : [{ ...e, wall: { date: e.date, start: e.start, end: e.end, days: spanOf(e) } }]).sort((a, b) => a.wall.date.localeCompare(b.wall.date));
   for (const e of occs) {
     const { loc, desc } = splitLocation(e.notes), cat = typeOf(e)?.name || '';
-    if (e.allDay) rows.push([e.title, d8(parse(e.wall.date)), '', d8(parse(addDays(e.wall.date, 1))), '', 'True', 'False', cat, desc.trim(), loc, '0']);
-    else { const [st, en] = timedRange({ date: e.wall.date, start: e.wall.start, end: e.wall.end, tz: e.tz }); rows.push([e.title, d8(st), t12(st), d8(en), t12(en), 'False', 'False', cat, desc.trim(), loc, '2']); }
+    if (e.allDay) rows.push([e.title, d8(parse(e.wall.date)), '', d8(parse(addDays(e.wall.date, e.wall.days))), '', 'True', 'False', cat, desc.trim(), loc, '0']);
+    else { const [st, en] = timedRange({ date: e.wall.date, start: e.wall.start, end: e.wall.end, days: e.wall.days, tz: e.tz }); rows.push([e.title, d8(st), t12(st), d8(en), t12(en), 'False', 'False', cat, desc.trim(), loc, '2']); }
   }
   for (const h of hols) rows.push([h.name, d8(parse(h.date)), '', d8(parse(addDays(h.date, 1))), '', 'True', 'False', 'Holiday', '', '', '0']);
   return '\uFEFF' + rows.map(r => r.map(q).join(',')).join('\r\n') + '\r\n';
