@@ -34,7 +34,11 @@ No sign-up and no server. Everything you add stays in your own browser.
 
 ## Your data
 
-Events and settings are saved in your browser's local storage on the device you use. They aren't uploaded anywhere. Clearing your browser's site data erases them. To back up your calendar or move it to another device, use **Import & export → Export to Outlook**, then import that file on the other device.
+Events and settings are saved in your browser's local storage on the device you use. They aren't uploaded anywhere. Clearing your browser's site data erases them.
+
+To back up your calendar or move it to another browser or device, use **Import & export → Back up & restore → Download backup**. This saves one `.json` file with everything: events, repeat rules, each series' holiday rules (keep, skip or move), one-off moves, your holiday list and its rules, event types with their colors and shading, all settings, and your PDF export choices. To bring it back, open **Back up & restore** on the other device, choose the file, check the preview, then either **Replace** what's there or **Merge** (adds events you don't already have and skips the rest). Keep backups somewhere outside the browser, such as cloud storage.
+
+**Export to Outlook** is for getting events into Outlook, not for backups: Outlook can't hold holiday rules, moves, event type colors or settings, so those are lost.
 
 ## Run it yourself
 
