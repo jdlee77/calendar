@@ -31,7 +31,7 @@ No sign-up and no server. Everything you add stays in your own browser.
   - **Text that scales:** text grows with the print. The export panel shows how big the text will print and how far away it can be read.
   - **Options:** standard, narrow, or binder-edge margins, black and white, and four text sizes.
 - **Outlook import and export:**
-  - **Import:** read `.ics` calendar files or Outlook `.csv` exports. Repeating meetings are filled in, including weekly, nth weekday, last weekday of the month, and yearly patterns, with skipped and moved occurrences. Time zones are converted, and Outlook categories map to event types. You get a preview before importing, duplicates are skipped, and you can undo the last import.
+  - **Import:** read `.ics` calendar files or Outlook `.csv` exports. Repeating meetings are filled in, including weekly, nth weekday, last weekday of the month, and yearly patterns, with skipped and moved occurrences. Time zones are converted, and Outlook categories map to event types. To build your own spreadsheet, download the .csv template from the import panel. You get a preview before importing, duplicates are skipped, and you can undo the last import.
   - **Export:** `.ics` for new Outlook, Outlook on the web, and Outlook for Windows or Mac, or Outlook's `.csv` layout for Outlook for Windows (classic). Event types become Outlook categories. Repeating events export as real repeating meetings, including changed and removed dates.
 - **Light and dark mode**, and it works on phones.
 

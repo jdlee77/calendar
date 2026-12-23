@@ -392,6 +392,7 @@ input[type=number]{border:1px solid var(--line);border-radius:7px;background:var
         <input type="file" id="olFile" accept=".ics,.ical,.ifb,.csv,text/calendar,text/csv">
         <b>Choose an .ics or .csv file</b><span id="olDropHint">or drop it here</span>
       </label>
+      <p class="note" style="margin:0">Making your own spreadsheet? <button type="button" class="linkbtn" id="olTemplate">Download a .csv template</button> with the columns this reads and example rows to replace. Dates can be month/day/year or year-month-day. For an all-day event, End Date is the day after its last day.</p>
       <div id="olPreview" class="olsec" hidden>
         <div class="summary" id="olSummary"></div>
         <div class="field"><span class="lbl">Which events</span>
@@ -2462,6 +2463,19 @@ async function saveFile(name, blob) {
   if (!dl) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); return 'saved'; }
   await dl.save({ filename: name, data: blob }); return 'saved';
 }
+// A starter spreadsheet in the Outlook .csv layout that csvItems reads, with example rows in the planner year on screen.
+function csvTemplate() {
+  const q = v => `"${String(v).replace(/"/g, '""')}"`, d = (i, day) => { const { y, m } = pMonth(S.year, i); return `${m + 1}/${day}/${y}`; };
+  const rows = [
+    ['Subject', 'Start Date', 'Start Time', 'End Date', 'End Time', 'All day event', 'Description', 'Location', 'Categories'],
+    ['Team meeting', d(0, 12), '9:00 AM', d(0, 12), '10:00 AM', 'False', 'A timed event on one day', 'Room 4', 'Team meeting'],
+    ['Report due', d(1, 15), '', d(1, 16), '', 'True', 'An all-day event: End Date is the day after', '', 'Deadline'],
+    ['Conference trip', d(2, 3), '', d(2, 8), '', 'True', 'A multi-day all-day event: the 3rd to the 7th', 'Lisbon', ''],
+    ['Overnight flight', d(3, 10), '10:00 PM', d(3, 11), '6:00 AM', 'False', 'A timed event that ends the next day', '', ''],
+  ];
+  return '\uFEFF' + rows.map(r => r.map(q).join(',')).join('\r\n') + '\r\n';
+}
+$('#olTemplate').onclick = () => saveFile('year-planner-import-template.csv', new Blob([csvTemplate()], { type: 'text/csv' }));
 async function runOutlookExport() {
   const msg = $('#olExpMsg'), btn = $('#olExpGo'), fmtSel = radioVal('olFmt');
   const list = exportList(), hols = exportHolidays(), tag = radioVal('olScope') === 'all' ? 'all' : pLabel(S.year, '-');
