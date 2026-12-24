@@ -626,6 +626,7 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
         <button class="btn primary" id="rsGo" style="align-self:flex-start">Restore</button>
       </div>
       <p class="msg" id="rsMsg" role="status"></p>
+      <div id="rsUndoWrap" hidden><button class="btn" id="rsUndo">Undo restore</button></div>
     </section>
   </aside>
 </div>
@@ -1347,16 +1348,16 @@ async function moveOccurrence(o, target) {
     delete ex.ack;
     const exceptions = { ...(base.exceptions || {}), [o.occKey]: ex };
     if (!Object.keys(ex).length) delete exceptions[o.occKey];
-    await persistEvent({ ...base, exceptions });
+    await Store.put({ ...base, exceptions });
   } else {
     const { holAck, ...rest } = base;
-    await persistEvent({ ...rest, date: addDays(base.date, delta) });
+    await Store.put({ ...rest, date: addDays(base.date, delta) });
   }
 }
 async function keepOccurrence(o) {
   const base = S.events[o.id]; if (!base) return;
-  if (o.recurring) await persistEvent({ ...base, exceptions: { ...(base.exceptions || {}), [o.occKey]: { ...(base.exceptions?.[o.occKey] || {}), ack: o.date } } });
-  else await persistEvent({ ...base, holAck: o.date });
+  if (o.recurring) await Store.put({ ...base, exceptions: { ...(base.exceptions || {}), [o.occKey]: { ...(base.exceptions?.[o.occKey] || {}), ack: o.date } } });
+  else await Store.put({ ...base, holAck: o.date });
 }
 function findOcc(id, occKey, dateKey) {
   const e = S.events[id]; if (!e) return null;
@@ -1739,17 +1740,113 @@ function syncYearPick() {
 function render() { applyPrefs(); if (S.day) renderDay(); else { syncYearPick(); S.view === 'command' ? renderCommand() : renderYear(); } }
 
 /* ---------- storage ---------- */
-let coll = null;
 function setStatus(ok, text) { const s = $('#status'); s.classList.toggle('ok', ok); s.querySelector('span').textContent = text; }
-async function persistEvent(e) { S.events[e.id] = e; lsWrite(); if (coll) try { await coll.doc(e.id).set({ ...e, kind: 'event' }); } catch (err) { flashErr(err); } }
-async function removeEvent(id) { delete S.events[id]; lsWrite(); if (coll) try { await coll.doc(id).delete(); } catch (err) { flashErr(err); } }
+let coll = null; // the account's collection, when the planner runs inside Claude (settings are saved to it directly)
+/* ---------- Event store ----------
+   The only code that changes the calendar's events. It keeps them in this browser and, when the planner runs inside
+   Claude, in the account (through a sync adapter), and remembers each source's last batch so it can be undone.
+     Store.put(event) / Store.remove(id)            one event (the event form and moves); the caller redraws
+     Store.addBatch(source, events, opts) → result  a group from one import or merge restore, with any new event types
+     Store.replaceAll(events, opts) → result        a replace restore; opts.settings is what to bring back on undo
+     Store.lastBatch(source) → { count, name, replace } | null    what undo would do
+     Store.undo(source, opts) → result              removes the batch, or brings back the calendar from before a replace
+     Store.load(events)                             the account's copy arrived
+     Store.useSync(adapter | null), Store.syncing   adapter: { set(event), remove(id) }, promises; an error with code
+                                                    'quota_exceeded' means the account is full, 'unavailable' or
+                                                    'resource_exhausted' are retried
+   opts: { name, types, report(text, isError), done (the success message), restoreSettings(settings) }. Batches redraw.
+   report gets progress and problems in the same words for every source. A result is { count, failed, quota, undoable };
+   failed and quota are about the account only: this browser always has everything. */
+const UNDO_KEYS = { outlook: 'yearplanner.lastImport', 'yearly-dates': 'yearplanner.lastBirthdays', restore: 'yearplanner.lastRestore' };
+const BEFORE_RESTORE_KEY = 'yearplanner.beforeRestore';
+const claudeSync = c => ({ set: e => c.doc(e.id).set({ ...e, kind: 'event' }), remove: id => c.doc(id).delete() });
+const Store = (() => {
+  let sync = null;
+  const read = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
+  const keep = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
+  async function toAccount(items, op, report) {
+    if (!sync || !items.length) return { failed: 0, quota: false };
+    const verb = op === 'set' ? 'Saving to your account…' : 'Removing from your account…';
+    let i = 0, done = 0, failed = 0, quota = false;
+    report?.(verb, false);
+    const worker = async () => {
+      while (i < items.length && !quota) {
+        const it = items[i++];
+        for (let attempt = 0; ; attempt++) {
+          try { await (op === 'set' ? sync.set(it) : sync.remove(it)); break; }
+          catch (err) {
+            if (err?.code === 'quota_exceeded') { quota = true; failed++; break; }
+            if ((err?.code === 'resource_exhausted' || err?.code === 'unavailable') && attempt < 5) { await sleep(400 * 2 ** attempt + Math.random() * 300); continue; }
+            failed++; break;
+          }
+        }
+        report?.(`${verb} ${++done} of ${items.length}`, false);
+      }
+    };
+    await Promise.all(Array.from({ length: 4 }, worker));
+    return { failed: failed + (items.length - done), quota };
+  }
+  function finish(r, { report, done } = {}) {
+    const problem = r.quota ? 'Your account’s calendar storage is full, so some changes weren’t saved to it. Everything is saved in this browser.'
+      : r.failed ? `${plural(r.failed, 'change')} couldn’t be saved to your account. Everything is saved in this browser; try again to retry.` : '';
+    const note = r.undoable === false ? ' This can’t be undone: the browser has no room to keep a copy of the calendar from before.' : '';
+    report?.((problem || done || '') + note, !!problem);
+    return r;
+  }
+  const S_ = {
+    get syncing() { return !!sync; },
+    useSync(adapter) { sync = adapter; },
+    load(events) { S.events = events; lsWrite(); },
+    async put(e) { S.events[e.id] = e; lsWrite(); if (sync) try { await sync.set(e); } catch (err) { flashErr(err); } },
+    async remove(id) { delete S.events[id]; lsWrite(); if (sync) try { await sync.remove(id); } catch (err) { flashErr(err); } },
+    async addBatch(source, events, opts = {}) {
+      if (opts.types?.length) setPref({ types: [...S.prefs.types, ...opts.types] });
+      for (const e of events) S.events[e.id] = e;
+      lsWrite(); render();
+      keep(UNDO_KEYS[source], { ids: events.map(e => e.id), name: opts.name || '', at: Date.now() });
+      if (source === 'restore') keep(BEFORE_RESTORE_KEY, null);
+      return finish({ count: events.length, ...(await toAccount(events, 'set', opts.report)) }, opts);
+    },
+    async replaceAll(events, opts = {}) {
+      let undoable;
+      if (opts.settings) {
+        undoable = keep(BEFORE_RESTORE_KEY, { events: S.events, settings: opts.settings }) && keep(UNDO_KEYS.restore, { replace: true, count: Object.keys(S.events).length, name: opts.name || '', at: Date.now() });
+        if (!undoable) { keep(BEFORE_RESTORE_KEY, null); keep(UNDO_KEYS.restore, null); }
+      }
+      const dels = Object.keys(S.events).filter(id => !events[id]), sets = Object.values(events);
+      S.events = { ...events }; lsWrite(); render();
+      const r1 = await toAccount(dels, 'delete', opts.report), r2 = await toAccount(sets, 'set', opts.report);
+      return finish({ count: sets.length, undoable, failed: r1.failed + r2.failed, quota: r1.quota || r2.quota }, opts);
+    },
+    lastBatch(source) {
+      const rec = read(UNDO_KEYS[source]); if (!rec) return null;
+      if (rec.replace) return { replace: true, count: rec.count, name: rec.name };
+      // older records name a batch tag instead of listing ids
+      const ids = rec.ids ? rec.ids.filter(id => S.events[id]) : Object.values(S.events).filter(e => e.batch === rec.batch).map(e => e.id);
+      return ids.length ? { count: ids.length, name: rec.name || '', ids } : null;
+    },
+    async undo(source, opts = {}) {
+      const last = S_.lastBatch(source); if (!last) return null;
+      keep(UNDO_KEYS[source], null);
+      if (last.replace) {
+        const before = read(BEFORE_RESTORE_KEY); keep(BEFORE_RESTORE_KEY, null);
+        if (!before) return null;
+        opts.restoreSettings?.(before.settings);
+        return S_.replaceAll(before.events, { report: opts.report, done: opts.done });
+      }
+      last.ids.forEach(id => delete S.events[id]); lsWrite(); render();
+      return finish({ count: last.ids.length, ...(await toAccount(last.ids, 'delete', opts.report)) }, opts);
+    },
+  };
+  return S_;
+})();
 let prefTimer;
 function persistPrefs() { lsWrite(); clearTimeout(prefTimer); prefTimer = setTimeout(() => { if (coll) coll.doc('prefs').set({ ...S.prefs, kind: 'prefs' }).catch(flashErr); }, 500); }
 function flashErr(err) { setStatus(false, 'Couldn’t save to your account; saved in this browser'); console.warn(err); }
 
 async function initStore() {
   const cached = lsRead();
-  if (cached) { S.events = cached.events || {}; S.prefs = normalizePrefs(cached.prefs || {}); }
+  if (cached) { S.prefs = normalizePrefs(cached.prefs || {}); Store.load(cached.events || {}); }
   setStatus(false, 'Saved in this browser');
   const cl = window.claude;
   if (!cl?.use) return;
@@ -1765,17 +1862,17 @@ async function initStore() {
       const ev = {}; let prefs = null;
       snap.docs.forEach(d => { const v = d.data(); if (!v) return; if (d.id === 'prefs') prefs = v; else if (v.kind === 'event') { const { kind, ...rest } = v; ev[d.id] = rest; } });
       if (first) {
-        first = false; coll = c;
+        first = false; coll = c; Store.useSync(claudeSync(c));
         // carry over anything made in this browser before syncing
-        for (const [k, e] of Object.entries(S.events)) if (!ev[k]) { ev[k] = e; c.doc(k).set({ ...e, kind: 'event' }).catch(() => {}); }
+        for (const [k, e] of Object.entries(S.events)) if (!ev[k]) { ev[k] = e; claudeSync(c).set(e).catch(() => {}); }
         if (!prefs && cached?.prefs) c.doc('prefs').set({ ...S.prefs, kind: 'prefs' }).catch(() => {});
       }
-      S.events = ev;
+      Store.load(ev);
       if (prefs) { const { kind, ...p } = prefs; S.prefs = normalizePrefs(p); syncSettingsUI(); }
       lsWrite(); setStatus(true, 'Saved to your account');
       for (const k in holCache) delete holCache[k];
       scheduleRender();
-    }, err => { clearTimeout(timer); coll = null; setStatus(false, 'Saved in this browser (account not reachable)'); console.warn(err); });
+    }, err => { clearTimeout(timer); coll = null; Store.useSync(null); setStatus(false, 'Saved in this browser (account not reachable)'); console.warn(err); });
   } catch (err) { console.warn(err); }
 }
 
@@ -2457,7 +2554,7 @@ $('#evForm').addEventListener('click', async e => {
   if (e.target.closest('#moveReset')) {
     const base = S.events[o.id], ex = { ...(base.exceptions?.[o.occKey] || {}) }; delete ex.date; delete ex.ack;
     const exceptions = { ...base.exceptions, [o.occKey]: ex }; if (!Object.keys(ex).length) delete exceptions[o.occKey];
-    await persistEvent({ ...base, exceptions });
+    await Store.put({ ...base, exceptions });
     const back = findOcc(o.id, o.occKey, null); S.day = back ? back.date : o.occKey; go('day-' + S.day); fillForm(back); renderDay();
     $('#formMsg').textContent = 'Put back on its series date.'; return;
   }
@@ -2472,15 +2569,15 @@ $('#delBtn').onclick = async () => {
   const b = $('#delBtn');
   if (S.editObj?.recurring) { $('#delChoices').hidden = !$('#delChoices').hidden; return; }
   if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Confirm delete'; return; }
-  const id = S.editId; fillForm(null); await removeEvent(id); renderDay();
+  const id = S.editId; fillForm(null); await Store.remove(id); renderDay();
 };
 $('#delChoices').addEventListener('click', async e => {
   const act = e.target.closest('[data-del]')?.dataset.del, o = S.editObj; if (!act || !o) return;
   if (act === 'cancel') { $('#delChoices').hidden = true; return; }
   const base = S.events[o.id];
-  if (act === 'all' || (act === 'following' && o.occKey <= base.date)) await removeEvent(o.id);
-  else if (act === 'one') await persistEvent({ ...base, exceptions: { ...(base.exceptions || {}), [o.occKey]: { deleted: true } } });
-  else await persistEvent({ ...base, repeat: { ...base.repeat, endType: 'until', until: addDays(o.occKey, -1), count: undefined } });
+  if (act === 'all' || (act === 'following' && o.occKey <= base.date)) await Store.remove(o.id);
+  else if (act === 'one') await Store.put({ ...base, exceptions: { ...(base.exceptions || {}), [o.occKey]: { deleted: true } } });
+  else await Store.put({ ...base, repeat: { ...base.repeat, endType: 'until', until: addDays(o.occKey, -1), count: undefined } });
   fillForm(null); renderDay();
   $('#formMsg').textContent = act === 'one' ? 'Deleted this date. The rest of the series is unchanged.' : act === 'all' ? 'Deleted the whole series.' : 'Deleted this and all later dates.';
 });
@@ -2525,7 +2622,7 @@ $('#evForm').addEventListener('submit', async e => {
     note = base ? (base.repeat ? 'Saved for the whole series.' : 'Changes saved.') : 'Event added.';
     if (repeat) note += ' ' + repeatText(repeat, ev.date, ev.holidayRule);
   }
-  await persistEvent(ev);
+  await Store.put(ev);
   const again = eventsOn(S.day).find(x => x.id === ev.id && (!o?.recurring || x.occKey === o.occKey)) || eventsOn(S.day).find(x => x.id === ev.id) || null;
   fillForm(again); renderDay();
   if (!again) note += ' It no longer falls on this day.';
@@ -2609,7 +2706,7 @@ $('#sTypes').addEventListener('click', e => {
   const id = b.closest('.trow').dataset.id, used = Object.values(S.events).filter(ev => typeOf(ev)?.id === id).length;
   if (!b.classList.contains('armed')) { b.classList.add('armed'); b.setAttribute('aria-label', used ? `Delete type used by ${used} event${used > 1 ? 's' : ''}? Click again` : 'Click again to delete'); b.title = b.getAttribute('aria-label'); return; }
   // keep each affected event's current color, then remove the type
-  for (const ev of Object.values(S.events)) if (typeOf(ev)?.id === id) persistEvent({ ...ev, type: '', color: evColor(ev) });
+  for (const ev of Object.values(S.events)) if (typeOf(ev)?.id === id) Store.put({ ...ev, type: '', color: evColor(ev) });
   setPref({ types: S.prefs.types.filter(t => t.id !== id) }); renderTypesEditor();
 });
 $('#addType').onclick = () => {
@@ -2796,26 +2893,6 @@ let renderQueued = false;
 function scheduleRender() { if (renderQueued) return; renderQueued = true; requestAnimationFrame(() => { renderQueued = false; render(); }); }
 
 // Save or delete many events: local copy first, then the account a few at a time, backing off when rate-limited.
-async function writeMany(items, op, onProgress) {
-  if (!coll) return { failed: 0, quota: false };
-  let i = 0, done = 0, failed = 0, quota = false;
-  const worker = async () => {
-    while (i < items.length && !quota) {
-      const it = items[i++];
-      for (let attempt = 0; ; attempt++) {
-        try { op === 'set' ? await coll.doc(it.id).set({ ...it, kind: 'event' }) : await coll.doc(it).delete(); break; }
-        catch (err) {
-          if (err?.code === 'quota_exceeded') { quota = true; failed++; break; }
-          if ((err?.code === 'resource_exhausted' || err?.code === 'unavailable') && attempt < 5) { await sleep(400 * 2 ** attempt + Math.random() * 300); continue; }
-          failed++; break;
-        }
-      }
-      onProgress?.(++done, items.length);
-    }
-  };
-  await Promise.all(Array.from({ length: 4 }, worker));
-  return { failed: failed + (items.length - done), quota };
-}
 
 /* --- time zones: ICS times carry a zone (IANA or Windows name); show them in this computer's zone --- */
 const WIN_TZ = { 'Pacific Standard Time': 'America/Los_Angeles', 'Mountain Standard Time': 'America/Denver', 'US Mountain Standard Time': 'America/Phoenix',
@@ -3023,9 +3100,22 @@ function csvItems(rows, fromKey, toKey) {
   return { items, series: 0, cancelled: 0 };
 }
 
+// a message line as a store report: progress and success in the usual style, problems in red
+const say = sel => (text, isError) => { const m = $(sel); m.textContent = text; m.className = isError ? 'msg err' : 'msg'; };
+// an undo button for one source's last batch: the first click arms it, the second undoes
+function undoButton({ source, wrap, btn, msg, label, armed, done, after }) {
+  const show = () => { const last = Store.lastBatch(source); $(wrap).hidden = !last; $(btn).classList.remove('armed', 'danger'); if (last) $(btn).textContent = label(last); };
+  $(btn).onclick = async () => {
+    const b = $(btn), last = Store.lastBatch(source); if (!last) return show();
+    if (!b.classList.contains('armed')) { b.classList.add('armed', 'danger'); b.textContent = armed(last); return; }
+    b.classList.remove('armed', 'danger'); b.disabled = true;
+    await Store.undo(source, { report: say(msg), done: done(last), restoreSettings: applySettings });
+    b.disabled = false; show(); after?.();
+  };
+  return show;
+}
 /* --- import flow --- */
 let olFile = null; // { name, kind: 'ics'|'csv', data }
-const LAST_IMPORT_KEY = 'yearplanner.lastImport';
 function contentKey(e) { return `k:${e.date}|${e.allDay ? '' : e.start}|${e.title.trim().toLowerCase()}`; }
 function planImport() {
   const all = radioVal('olRange') === 'all', y = S.year, prevStart = pRange(y - 1)[0];
@@ -3112,46 +3202,19 @@ async function readImportFile(file) {
   showImportPreview();
 }
 async function runImport() {
-  const msg = $('#olMsg'), btn = $('#olGo');
   const plan = planImport(); if (!plan.fresh.length) return;
-  btn.disabled = true;
-  if (plan.newTypes.length) setPref({ types: [...S.prefs.types, ...plan.newTypes] });
+  $('#olGo').disabled = true;
   const batch = 'b' + Date.now().toString(36);
   const evs = plan.fresh.map((it, i) => ({ id: 'o' + Date.now().toString(36) + i.toString(36) + Math.random().toString(36).slice(2, 6),
     date: it.date, ...(it.days > 1 ? { days: it.days } : {}), allDay: it.allDay, start: it.start, end: it.end,
     ...cleanFields({ title: it.title, location: it.location || '', notes: it.notes, type: it.type, color: it.color, ...lookOf(it) }),
     uid: it.uid, source: 'outlook', batch, tz: LOCAL_TZ }));
-  for (const e of evs) S.events[e.id] = e;
-  lsWrite(); render();
-  try { localStorage.setItem(LAST_IMPORT_KEY, JSON.stringify({ batch, count: evs.length, name: olFile.name })); } catch {}
-  msg.className = 'msg';
-  msg.textContent = coll ? `Saving ${evs.length} events to your account…` : `Imported ${evs.length} events.`;
-  const r = await writeMany(evs, 'set', (d, t) => { msg.textContent = `Saving to your account… ${d} of ${t}`; });
-  if (r.quota) { msg.textContent = 'Your calendar storage is full, so some events weren’t saved to your account. Delete old events or import a shorter date range.'; msg.className = 'msg err'; }
-  else if (r.failed) { msg.textContent = `Imported ${evs.length - r.failed} events. ${r.failed} couldn’t be saved to your account; try importing the file again to add them.`; msg.className = 'msg err'; }
-  else msg.textContent = `Imported ${evs.length} event${evs.length === 1 ? '' : 's'} from ${olFile.name}.`;
+  await Store.addBatch('outlook', evs, { name: olFile.name, types: plan.newTypes, report: say('#olMsg'), done: `Imported ${plural(evs.length, 'event')} from ${olFile.name}.` });
   showUndo(); showImportPreview(); updateOutlookExport();
 }
-function showUndo() {
-  let last = null; try { last = JSON.parse(localStorage.getItem(LAST_IMPORT_KEY) || 'null'); } catch {}
-  const n = last ? Object.values(S.events).filter(e => e.batch === last.batch).length : 0;
-  $('#olUndoWrap').hidden = !n;
-  if (n) $('#olUndo').textContent = `Undo last import (${n} event${n === 1 ? '' : 's'} from ${last.name})`;
-}
-async function undoImport() {
-  let last = null; try { last = JSON.parse(localStorage.getItem(LAST_IMPORT_KEY) || 'null'); } catch {}
-  if (!last) return;
-  const b = $('#olUndo');
-  if (!b.classList.contains('armed')) { b.classList.add('armed', 'danger'); b.textContent = 'Click again to remove those events'; return; }
-  b.classList.remove('armed', 'danger');
-  const ids = Object.values(S.events).filter(e => e.batch === last.batch).map(e => e.id);
-  ids.forEach(id => delete S.events[id]); lsWrite(); render();
-  const msg = $('#olMsg'); msg.className = 'msg'; msg.textContent = `Removing ${ids.length} events…`;
-  const r = await writeMany(ids, 'delete', (d, t) => { msg.textContent = `Removing… ${d} of ${t}`; });
-  msg.textContent = r.failed ? `Removed ${ids.length - r.failed} events. ${r.failed} couldn’t be removed from your account; try Undo again.` : `Removed ${ids.length} imported events.`;
-  if (!r.failed) try { localStorage.removeItem(LAST_IMPORT_KEY); } catch {}
-  showUndo(); if (olFile) showImportPreview();
-}
+const showUndo = undoButton({ source: 'outlook', wrap: '#olUndoWrap', btn: '#olUndo', msg: '#olMsg',
+  label: l => `Undo last import (${plural(l.count, 'event')} from ${l.name})`, armed: () => 'Click again to remove those events',
+  done: l => `Removed ${plural(l.count, 'imported event')}.`, after: () => { if (olFile) showImportPreview(); } });
 
 /* --- export --- */
 const icsEscape = s => String(s ?? '').replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/([,;])/g, '\\$1');
@@ -3419,23 +3482,16 @@ function showBdays() {
   $('#bdSummary').innerHTML = bits.join(' '); $('#bdSummary').hidden = !bits.length;
   $('#bdGo').disabled = !n; $('#bdGo').textContent = n ? `Add ${plural(n, 'date')}` : 'Add dates';
 }
-const BD_KEY = 'yearplanner.lastBirthdays';
-function showBdUndo() {
-  let last = null; try { last = JSON.parse(localStorage.getItem(BD_KEY) || 'null'); } catch {}
-  const n = last ? Object.values(S.events).filter(e => e.batch === last.batch).length : 0;
-  $('#bdUndoWrap').hidden = !n; if (n) $('#bdUndo').textContent = `Remove the ${plural(n, 'date')} just added`;
-}
 async function runBirthdays() {
-  const plan = planBirthdays(), msg = $('#bdMsg'); if (!plan.fresh.length) return;
+  const plan = planBirthdays(); if (!plan.fresh.length) return;
   $('#bdGo').disabled = true;
   // each kind gets its own event type, added the first time it's needed
-  const types = [...S.prefs.types], typeFor = {};
+  const newTypes = [], typeFor = {};
   for (const kind of new Set(plan.fresh.map(b => b.kind))) {
-    const want = YEARLY[kind].type; let t = types.find(x => x.id === want.id);
-    if (!t) { t = { ...want }; types.push(t); }
+    const want = YEARLY[kind].type; let t = S.prefs.types.find(x => x.id === want.id) || newTypes.find(x => x.id === want.id);
+    if (!t) { t = { ...want }; newTypes.push(t); }
     typeFor[kind] = t;
   }
-  if (types.length !== S.prefs.types.length) setPref({ types });
   const batch = 'b' + Date.now().toString(36);
   const evs = plan.fresh.map((b, i) => {
     // the series starts on the first date, or in 2000 (a leap year, for Feb 29) when the year isn't known
@@ -3444,33 +3500,17 @@ async function runBirthdays() {
       ...cleanFields({ title: b.title, location: '', notes: '', type: t.id, color: t.color, yearly: b.kind, since: b.y ?? undefined, ...lookOf(b) }),
       repeat: { freq: 'yearly', interval: 1, endType: 'never' }, source: 'yearly-dates', batch, tz: LOCAL_TZ };
   });
-  for (const e of evs) S.events[e.id] = e;
-  lsWrite(); render();
-  try { localStorage.setItem(BD_KEY, JSON.stringify({ batch, count: evs.length })); } catch {}
-  msg.className = 'msg'; msg.textContent = coll ? `Saving ${plural(evs.length, 'date')} to your account…` : `Added ${plural(evs.length, 'date')}.`;
-  const r = await writeMany(evs, 'set', (d, t) => { msg.textContent = `Saving to your account… ${d} of ${t}`; });
-  if (r.failed) { msg.textContent = `Added ${evs.length - r.failed} dates. ${r.failed} couldn’t be saved to your account; add them again to retry.`; msg.className = 'msg err'; }
-  else msg.textContent = `Added ${plural(evs.length, 'date')}.`;
+  await Store.addBatch('yearly-dates', evs, { types: newTypes, report: say('#bdMsg'), done: `Added ${plural(evs.length, 'date')}.` });
   $('#bdText').value = ''; $('#bdDropHint').textContent = BD_HINT;
   showBdays(); showBdUndo(); updateOutlookExport();
 }
-async function undoBirthdays() {
-  let last = null; try { last = JSON.parse(localStorage.getItem(BD_KEY) || 'null'); } catch {}
-  const b = $('#bdUndo'); if (!last) return;
-  if (!b.classList.contains('armed')) { b.classList.add('armed', 'danger'); b.textContent = 'Click again to remove them'; return; }
-  b.classList.toggle('armed', false); b.classList.toggle('danger', false);
-  const ids = Object.values(S.events).filter(e => e.batch === last.batch).map(e => e.id);
-  ids.forEach(id => delete S.events[id]); lsWrite(); render();
-  const r = await writeMany(ids, 'delete', () => {});
-  $('#bdMsg').className = 'msg'; $('#bdMsg').textContent = r.failed ? `${r.failed} couldn’t be removed from your account; try again.` : `Removed ${plural(ids.length, 'date')}.`;
-  if (!r.failed) try { localStorage.setItem(BD_KEY, 'null'); } catch {}
-  showBdUndo(); showBdays();
-}
+const showBdUndo = undoButton({ source: 'yearly-dates', wrap: '#bdUndoWrap', btn: '#bdUndo', msg: '#bdMsg',
+  label: l => `Remove the ${plural(l.count, 'date')} just added`, armed: () => 'Click again to remove them',
+  done: l => `Removed ${plural(l.count, 'date')}.`, after: () => showBdays() });
 const BD_HINT = 'with Name and Date columns (and Type), or a contacts export from Google or Outlook';
 $('#bdText').addEventListener('input', showBdays);
 $('#bdKind').onchange = showBdays;
 $('#bdGo').onclick = runBirthdays;
-$('#bdUndo').onclick = undoBirthdays;
 $('#bdFile').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   let text = ''; try { text = await f.text(); } catch { $('#bdMsg').className = 'msg err'; $('#bdMsg').textContent = 'That file couldn’t be opened.'; return; }
@@ -3591,41 +3631,39 @@ function showRestorePreview() {
   btn.disabled = merge && !fresh && !newTypes;
   btn.textContent = merge ? (fresh ? `Add ${plural(fresh, 'event')}` : newTypes ? `Add ${plural(newTypes, 'event type')}` : 'Nothing to add') : 'Replace with backup';
 }
+// the settings a backup holds, and a replace restore brings back on undo
+const currentSettings = () => { const d = backupData(); return { prefs: d.prefs, pdf: d.pdf }; };
+function applySettings({ prefs, pdf }) {
+  S.prefs = normalizePrefs(prefs);
+  for (const k in holCache) delete holCache[k];
+  if (pdf) { writeExport({ ...readExport(), ...pdf }); matchPreset(); updateExportUI(); }
+  syncSettingsUI(); persistPrefs(); render();
+}
 async function runRestore() {
   if (!rsData) return;
-  const msg = $('#rsMsg'), btn = $('#rsGo'), merge = radioVal('rsMode') === 'merge', src = rsData;
+  const btn = $('#rsGo'), merge = radioVal('rsMode') === 'merge', src = rsData, report = say('#rsMsg');
   if (!merge && Object.keys(S.events).length && !btn.classList.contains('armed')) { btn.classList.add('armed', 'danger'); btn.textContent = 'Click again to replace everything'; return; }
-  btn.classList.remove('armed', 'danger'); btn.disabled = true; msg.className = 'msg'; msg.textContent = '';
-  let sets, dels = [];
+  btn.classList.remove('armed', 'danger'); btn.disabled = true; report('', false);
   if (merge) {
-    sets = Object.values(src.events).filter(e => !S.events[e.id]);
-    const newTypes = src.prefs.types.filter(t => !S.prefs.types.some(c => c.id === t.id));
-    for (const e of sets) S.events[e.id] = e;
-    if (newTypes.length) setPref({ types: [...S.prefs.types, ...newTypes] });
+    const sets = Object.values(src.events).filter(e => !S.events[e.id]);
+    const types = src.prefs.types.filter(t => !S.prefs.types.some(c => c.id === t.id));
+    await Store.addBatch('restore', sets, { name: src.name, types, report, done: `Added ${plural(sets.length, 'event')} from ${src.name}.` });
   } else {
-    dels = Object.keys(S.events).filter(id => !src.events[id]);
-    sets = Object.values(src.events);
-    S.events = { ...src.events };
-    S.prefs = normalizePrefs(src.prefs);
-    for (const k in holCache) delete holCache[k];
-    if (src.pdf) { writeExport({ ...readExport(), ...src.pdf }); matchPreset(); updateExportUI(); }
-    syncSettingsUI(); persistPrefs();
+    const before = currentSettings();
+    applySettings({ prefs: src.prefs, pdf: src.pdf });
+    await Store.replaceAll(src.events, { name: src.name, settings: before, report, done: `Restored ${plural(Object.keys(src.events).length, 'event')} and all settings from ${src.name}.` });
   }
-  lsWrite(); render();
-  const total = sets.length + dels.length;
-  if (coll && total) msg.textContent = 'Saving to your account…';
-  const r1 = await writeMany(dels, 'delete', d => { msg.textContent = `Saving to your account… ${d} of ${total}`; });
-  const r2 = await writeMany(sets, 'set', d => { msg.textContent = `Saving to your account… ${dels.length + d} of ${total}`; });
-  const failed = r1.failed + r2.failed;
-  if (r2.quota) { msg.textContent = 'Your calendar storage is full, so some events weren’t saved to your account. They’re saved in this browser.'; msg.className = 'msg err'; }
-  else if (failed) { msg.textContent = `Restored in this browser, but ${plural(failed, 'change')} couldn’t be saved to your account. Restore again to retry.`; msg.className = 'msg err'; }
-  else msg.textContent = merge ? `Added ${plural(sets.length, 'event')} from ${src.name}.` : `Restored ${plural(sets.length, 'event')} and all settings from ${src.name}.`;
-  updateBackupSummary(); showRestorePreview(); showUndo();
+  updateBackupSummary(); showRestorePreview(); showUndo(); showRsUndo();
 }
+const showRsUndo = undoButton({ source: 'restore', wrap: '#rsUndoWrap', btn: '#rsUndo', msg: '#rsMsg',
+  label: l => l.replace ? `Undo restore: bring back the calendar and settings from before ${l.name}` : `Undo restore: remove the ${plural(l.count, 'event')} added from ${l.name}`,
+  armed: () => 'Click again to undo the restore',
+  done: l => l.replace ? 'Brought back the calendar and settings from before the restore.' : `Removed ${plural(l.count, 'event')} added from ${l.name}.`,
+  after: () => { updateBackupSummary(); showRestorePreview(); showUndo(); } });
 
 /* --- wiring --- */
 $('#openOutlook').onclick = () => { $('#olMsg').textContent = ''; $('#olExpMsg').textContent = ''; $('#bkMsg').textContent = ''; $('#rsMsg').textContent = ''; updateBackupSummary(); showRestorePreview(); showUndo(); updateOutlookExport(); if (olFile) showImportPreview(); open('outlook'); };
-$$('input[name=olTab]').forEach(i => i.onchange = () => { const t = radioVal('olTab'); $('#outlook .drawer').scrollTop = 0; $('#olImport').hidden = t !== 'import'; $('#olExport').hidden = t !== 'export'; $('#olBackup').hidden = t !== 'backup'; $('#olBdays').hidden = t !== 'bdays'; if (t === 'bdays') { showBdays(); showBdUndo(); } updateOutlookExport(); updateBackupSummary(); showRestorePreview(); showUndo(); });
+$$('input[name=olTab]').forEach(i => i.onchange = () => { const t = radioVal('olTab'); $('#outlook .drawer').scrollTop = 0; $('#olImport').hidden = t !== 'import'; $('#olExport').hidden = t !== 'export'; $('#olBackup').hidden = t !== 'backup'; $('#olBdays').hidden = t !== 'bdays'; if (t === 'bdays') { showBdays(); showBdUndo(); } updateOutlookExport(); updateBackupSummary(); showRestorePreview(); showUndo(); showRsUndo(); });
 $('#olFile').onchange = e => readImportFile(e.target.files[0]);
 const drop = $('#olDrop');
 ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
@@ -3641,12 +3679,11 @@ $('#bkGo').onclick = runBackup;
 $('#rsGo').onclick = runRestore;
 $('#olPreview').addEventListener('change', e => { if (e.target.id !== 'olGo') showImportPreview(); });
 $('#olGo').onclick = runImport;
-$('#olUndo').onclick = undoImport;
 $('#olExport').addEventListener('change', updateOutlookExport);
 $('#olExpGo').onclick = runOutlookExport;
 
 window.addEventListener('hashchange', route);
-window.__planner = { S, dayBox, pRange, pLabel, pYearOf, pHolidays, buildPDF, render, planPages, readExport, writeExport, updateExportUI, holidays, expandAll, eventsOn, yearConflicts, buildICS: (l, h) => buildICS(l, h), parseICS };
+window.__planner = { S, Store, dayBox, pRange, pLabel, pYearOf, pHolidays, buildPDF, render, planPages, readExport, writeExport, updateExportUI, holidays, expandAll, eventsOn, yearConflicts, buildICS: (l, h) => buildICS(l, h), parseICS };
 initStore().then(() => { syncSettingsUI(); applyPrefs(); });
 syncSettingsUI(); applyPrefs(); route();
 })();

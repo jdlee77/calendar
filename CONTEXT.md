@@ -36,6 +36,10 @@ _Avoid_: Week of year, KW, calendar week
 : Something on the calendar with a title, a type, notes, and a span. Either all day or timed.
 _Avoid_: appointment, entry, item
 
+**Batch**
+: The events added together by one Outlook import, one yearly-dates import or one merge restore. Each source remembers its last batch, even across a reload, and one Undo removes it. A replace restore is undone differently: Undo brings back the whole calendar and settings from before, kept in the browser until the next restore. When the browser has no room for that copy, the restore still happens and says it can't be undone.
+_Avoid_: import job, transaction
+
 **Descriptive fields**
 : What an event says and how it looks: title, notes, location, type, color, text size, position, and for a yearly date its kind and since-year. They travel through the form, spreadsheets, .ics files, yearly-date lines and backups, and any of them can differ on one date of a repeating event. One field table in the code owns them: their defaults, the spellings accepted on import, the column or property each format uses, and their length limits.
 _Avoid_: attributes, metadata, display fields

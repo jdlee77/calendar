@@ -76,7 +76,7 @@ npx playwright install chromium
 npm test
 ```
 
-They also run on every pull request. A new descriptive field goes in one place in `index.html`, the `FIELDS` table in the "Event record" section, plus its control in the event form.
+They also run on every pull request. A new descriptive field goes in one place in `index.html`, the `FIELDS` table in the "Event record" section, plus its control in the event form. Every change to events goes through the "Event store" section, which saves to this browser and, inside Claude, to your account.
 
 ## Publish your own copy on GitHub Pages
 
