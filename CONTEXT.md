@@ -65,8 +65,12 @@ _Avoid_: recurrence (for the event itself)
 **Exception**
 : A change to a single occurrence of a series: removed, moved, kept on a holiday, or given different details (including a different span length).
 
+**Yearly date**
+: A yearly all-day series made by the Birthdays & more import, of one kind: birthday, anniversary, memorial, or other. It may know the year it started; then each occurrence counts the years: "Sam Lee’s 40th birthday", "Mom & Dad’s 25th anniversary", "Remembering Grandpa Joe (11 years)", "Moved to Portland (7 years)". Each kind has its own event type. A Feb 29 date falls on Feb 28 in other years. Yearly dates never raise a holiday warning.
+_Avoid_: occasion, special day
+
 **Birthday**
-: A yearly all-day series for one person, made by the birthday import. It may know the birth year; then each occurrence shows the age the person turns that year ("Sam Lee’s 40th birthday"). A Feb 29 birthday falls on Feb 28 in other years. Birthdays never raise a holiday warning.
+: A yearly date of the birthday kind. Its count is the age the person turns.
 
 ## Holidays
 
