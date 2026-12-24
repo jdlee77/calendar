@@ -105,7 +105,7 @@ _Avoid_: address, venue
 ## Navigation
 
 **Default year**
-: The planner year the page opens on: the one that holds the date three months from today. With January, that's next year from October onward.
+: The planner year the page opens on: the one that holds today.
 
 **Today**
 : Opens today's day view. A day view always belongs to the planner year that holds its date, so "Back to year" returns there.
