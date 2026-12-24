@@ -53,6 +53,10 @@ _Avoid_: long event, banner event
 **Display time zone**
 : The time zone that times are shown in: the computer's time zone, or one chosen in Settings.
 
+**Position**
+: Where an event's title sits in its day box: top, middle or bottom. Top is the default and is stored as no value. Top events stack under the date, bottom events sit above the holiday name, and middle events are centered in the space between. It applies to the year view and the year and month pages of PDFs, not to day pages.
+_Avoid_: alignment, placement
+
 **Text size**
 : How big an event's title shows in day boxes: 1 largest (and bold), 2 normal, 3 smallest. Normal is stored as no value. It applies to the year view and the year and month pages of PDFs, not to day pages. Spreadsheets carry it in a Text Size column; .ics files in X-YEARPLANNER-TEXT-SIZE.
 _Avoid_: priority, importance, font size

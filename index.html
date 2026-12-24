@@ -155,6 +155,11 @@ button.cell:hover{box-shadow:inset 0 0 0 2px var(--accent);z-index:1}
 .chip.s1{font-size:12px;font-weight:700}
 .chip.s1 b{width:8px;height:8px}
 .chip.s3{font-size:8px;color:var(--muted)}
+/* events placed in the middle or at the bottom of the day box */
+.cpm,.cpb{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cpm{margin-block:auto}
+.cpb{margin-top:auto}
+.cpb ~ .hname{margin-top:0}
 .more{font-size:9px;color:var(--muted);font-weight:600}
 .hname{margin-top:auto;overflow-wrap:anywhere;font-size:8.5px;line-height:1.15;font-weight:600;color:var(--hol-ink)}
 
@@ -426,6 +431,9 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
           <div class="field"><label class="lbl" for="fSize">Text size on the calendar</label>
             <select id="fSize"><option value="1">1 · Largest</option><option value="2">2 · Normal</option><option value="3">3 · Smallest</option></select>
             <span class="note">How big the title prints in the day boxes of the year and month pages, and shows on the year view.</span></div>
+          <div class="field"><label class="lbl" for="fPos">Position in the day box</label>
+            <select id="fPos"><option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option></select>
+            <span class="note">Where the title sits in its day box on the year view and printed pages.</span></div>
           <label class="field"><span>Location</span><input type="text" id="fLoc" maxlength="200" placeholder="e.g. Lisbon, Portugal"></label>
           <label class="field"><span>Notes</span><textarea id="fNotes" maxlength="4000" placeholder="Details, reminders…"></textarea></label>
           <div class="subbox" id="moveBox" hidden>
@@ -538,7 +546,7 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
         <input type="file" id="olFile" accept=".ics,.ical,.ifb,.csv,text/calendar,text/csv">
         <b>Choose an .ics or .csv file</b><span id="olDropHint">or drop it here</span>
       </label>
-      <p class="note" style="margin:0">Making your own spreadsheet? <button type="button" class="linkbtn" id="olTemplate">Download a .csv template</button> with the columns this reads and example rows to replace. Dates can be month/day/year or year-month-day. For an all-day event, End Date is the day after its last day. An optional Text Size column takes 1 (largest), 2 (normal) or 3 (smallest).</p>
+      <p class="note" style="margin:0">Making your own spreadsheet? <button type="button" class="linkbtn" id="olTemplate">Download a .csv template</button> with the columns this reads and example rows to replace. Text Size is 1 (largest) to 3 (smallest); Position is Top, Middle or Bottom of the day box. Dates can be month/day/year or year-month-day. For an all-day event, End Date is the day after its last day. An optional Text Size column takes 1 (largest), 2 (normal) or 3 (smallest).</p>
       <div id="olPreview" class="olsec" hidden>
         <div class="summary" id="olSummary"></div>
         <div class="field"><span class="lbl">Which events</span>
@@ -590,7 +598,7 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
         <input type="file" id="bdFile" accept=".csv,.txt,text/csv,text/plain">
         <b>Or choose a .csv file</b><span id="bdDropHint">with Name and Date columns (and Type), or a contacts export from Google or Outlook</span>
       </label>
-      <p class="note" style="margin:0"><button type="button" class="linkbtn" id="bdTemplate">Download a .csv template</button>. Types: Birthday, Anniversary, Memorial or Other. Dates can be month/day/year, year-month-day, or written out like April 12, 1986.</p>
+      <p class="note" style="margin:0"><button type="button" class="linkbtn" id="bdTemplate">Download a .csv template</button>. Types: Birthday, Anniversary, Memorial or Other. Text Size: 1 (largest) to 3 (smallest). Position: Top, Middle or Bottom of the day box. Leave either blank for the usual look. Dates can be month/day/year, year-month-day, or written out like April 12, 1986.</p>
       <div class="summary" id="bdSummary" hidden></div>
       <div style="overflow-x:auto"><table class="cctable" id="bdTable" hidden><thead><tr><th>Shows as</th><th>Type</th><th>Date</th><th>Today</th><th>Next</th></tr></thead><tbody></tbody></table></div>
       <button class="btn primary" id="bdGo" style="align-self:flex-start" disabled>Add dates</button>
@@ -916,13 +924,19 @@ function seriesDates(e, fromKey, toKey) {
   }
   return out;
 }
-const OCC_FIELDS = ['title', 'notes', 'type', 'color', 'location', 'size'];
+const OCC_FIELDS = ['title', 'notes', 'type', 'color', 'location', 'size', 'pos'];
 // Text size of an event on the calendar: 1 largest, 2 normal (stored as no value), 3 smallest
 const TEXT_SIZES = { 1: 1.35, 2: 1, 3: .75 };
 const sizeOf = e => (e.size === 1 || e.size === 3) ? e.size : 2;
 const sizeK = e => TEXT_SIZES[sizeOf(e)];
 // a spreadsheet cell, form value or file value as 1, 2 or 3 (anything else is normal)
 const readSize = v => { const n = parseInt(String(v ?? '').trim(), 10); return n === 1 || n === 3 ? n : undefined; };
+// Where an event's title sits in its day box: top (stored as no value), middle or bottom
+const POSITIONS = ['top', 'middle', 'bottom'];
+const posOf = e => e.pos === 'middle' || e.pos === 'bottom' ? e.pos : 'top';
+// a spreadsheet cell, form value or file value as 'middle' or 'bottom' (top, blank or anything else is the default)
+const readPos = v => { const t = String(v ?? '').trim().toLowerCase(); return /^(m|mid|middle|center|centre|centered|centred)$/.test(t) ? 'middle' : /^(b|bottom|bot|end|foot)$/.test(t) ? 'bottom' : undefined; };
+const posName = e => ({ top: 'Top', middle: 'Middle', bottom: 'Bottom' })[posOf(e)];
 // an event's place: its Location field, or a "Location: …" first line in its notes (older Outlook imports)
 const locOf = e => (e.location ?? splitLocation(e.notes).loc ?? '').trim();
 const notesOf = e => e.location !== undefined ? (e.notes || '') : splitLocation(e.notes).desc;
@@ -1079,10 +1093,15 @@ function renderYear() {
       // holiday-only days keep their class shading; days with a shaded event type get side-by-side bands
       const bg = typeBands.length
         ? ` style="background:linear-gradient(90deg,${bands.map((b, j) => `${b} ${(j * 100 / bands.length).toFixed(2)}% ${((j + 1) * 100 / bands.length).toFixed(2)}%`).join(',')}),var(--cellbase,var(--paper))"` : '';
-      const shown = list.slice(0, 3).map(e => `<span class="chip${sizeOf(e) !== 2 ? ' s' + sizeOf(e) : ''}"${e.dayCount > 1 ? ` title="${esc(dayTitle(e))}"` : ''}><b style="background:${evColor(e)}"></b><span>${esc(e.title)}</span></span>`).join('');
+      const chip = e => `<span class="chip${sizeOf(e) !== 2 ? ' s' + sizeOf(e) : ''}"${e.dayCount > 1 ? ` title="${esc(dayTitle(e))}"` : ''}><b style="background:${evColor(e)}"></b><span>${esc(e.title)}</span></span>`;
+      // the first three by position (top, then middle, then bottom), each group in its place in the box
+      const firstThree = [...list].sort((a, b) => POSITIONS.indexOf(posOf(a)) - POSITIONS.indexOf(posOf(b))).slice(0, 3);
       const more = list.length > 3 ? `<span class="more">+${list.length - 3} more</span>` : '';
+      const grp = p => firstThree.filter(e => posOf(e) === p).map(chip).join('');
+      const lastP = [...POSITIONS].reverse().find(p => firstThree.some(e => posOf(e) === p)) || 'top';
+      const shown = POSITIONS.map(p => { const html = grp(p) + (p === lastP ? more : ''); return !html ? '' : p === 'top' ? html : `<span class="${p === 'middle' ? 'cpm' : 'cpb'}">${html}</span>`; }).join('');
       const label = `${WEEKDAYS[wd]}, ${MONTHS[m]} ${d}${h ? ', ' + h.name : ''}${list.length ? `, ${list.length} event${list.length > 1 ? 's' : ''}` : ''}${conf ? `, ${conf} on a holiday` : ''}`;
-      cells += `<button class="${cls.join(' ')}" data-date="${k}" aria-label="${esc(label)}"${bg}><span class="n">${d}</span>${shown}${more}${h ? `<span class="hname">${esc(h.name)}</span>` : ''}</button>`;
+      cells += `<button class="${cls.join(' ')}" data-date="${k}" aria-label="${esc(label)}"${bg}><span class="n">${d}</span>${shown}${h ? `<span class="hname">${esc(h.name)}</span>` : ''}</button>`;
     }
     html += `<section class="month"><h2>${MONTHS[m]}${ys() && (i === 0 || m === 0) ? ' ' + y : ''}</h2><div class="dow">${dowHTML}</div><div class="cells">${cells}</div></section>`;
   }
@@ -1156,7 +1175,7 @@ function fillForm(e) {
   $('#fAllDay').checked = !!e?.allDay;
   $('#fStart').value = (e ? e.wall.start : '') || '09:00'; $('#fEnd').value = (e ? e.wall.end : '') || '10:00';
   $('#fLast').min = e ? e.wall.date : S.day; $('#fLast').value = e ? e.wall.last : S.day;
-  $('#fSize').value = String(e ? sizeOf(e) : 2);
+  $('#fSize').value = String(e ? sizeOf(e) : 2); $('#fPos').value = e ? posOf(e) : 'top';
   $('#fLoc').value = e ? locOf(e) : ''; $('#fNotes').value = e ? notesOf(e) : '';
   renderTypeSelect(e ? (typeOf(e)?.id || '') : (S.lastType && S.prefs.types.some(t => t.id === S.lastType) ? S.lastType : S.prefs.types[0]?.id || ''));
   if (!$('#fTz').options.length) $('#fTz').innerHTML = tzOptions();
@@ -1958,7 +1977,7 @@ function buildPDF(o, view) {
   const hourLbl = hr => hr % 12 === 0 ? (hr % 24 === 0 ? '12am' : '12pm') : (hr % 12) + (hr % 24 < 12 ? 'am' : 'pm');
 
   function drawCell(cx, cy, cw, ch, k, d, wd, c) {
-    const hh = hol.get(k), list = ev[k] || [], we = wd === 0 || wd === 6;
+    const hh = hol.get(k), we = wd === 0 || wd === 6; let list = ev[k] || [];
     let bands = [...(hh ? [hh.observed ? OBS : HOL] : []), ...(o.typeShade ? shadedTypes(list).map(t => mixWhite(t.color, S.prefs.typeStr / 100)) : [])].slice(0, 4);
     if (!bands.length && S.prefs.weekend && we) bands = [WE];
     if (BG && bands.length) doc.setGState(new doc.GState({ opacity: .72 })); // shading lets the background show through
@@ -1978,6 +1997,7 @@ function buildPDF(o, view) {
       hLines = doc.splitTextToSize(pdfText(hh.name), cw - 2 * pd).slice(0, 3); bottom -= hLines.length * hSzFit * 1.1;
     }
     if (c.showEv && list.length) {
+      list = [...list].sort((a, b) => POSITIONS.indexOf(posOf(a)) - POSITIONS.indexOf(posOf(b)));
       doc.setFont('helvetica', 'normal'); doc.setFontSize(c.evSz);
       // each event has its own text size, so lines are fitted by height: a line of size z takes 1.2z
       const top = cy + pd + c.numSz, room = bottom - top + c.evSz * .01, moreH = c.evSz * 1.2;
@@ -1986,7 +2006,8 @@ function buildPDF(o, view) {
       while (n < list.length && used + lh[n] <= room) { used += lh[n]; n++; }
       if (n < list.length) { while (n > 0 && used + moreH > room) { n--; used -= lh[n]; } }
       // spare room in the box goes to long titles (up to 3 lines each) instead of cutting them off
-      let spare = room - used - (n < list.length ? moreH : 0), ty = top;
+      let spare = room - used - (n < list.length ? moreH : 0);
+      const blocks = { top: [], middle: [], bottom: [] };
       for (let j = 0; j < n; j++) {
         const e = list[j], z = sz[j], textW = cw - 2 * pd - z;
         doc.setFontSize(z); doc.setFont('helvetica', sizeOf(e) === 1 ? 'bold' : 'normal');
@@ -1995,10 +2016,20 @@ function buildPDF(o, view) {
         const per = Math.max(1, Math.min(3, 1 + Math.floor(spare / lh[j])));
         if (lines.length > per) lines = [...lines.slice(0, per - 1), fit(lines.slice(per - 1).join(' '), textW)];
         spare -= (lines.length - 1) * lh[j];
-        F(evC(e)); doc.rect(cx + pd, ty + z * .95 - z * .62, z * .6, z * .6, 'F'); T(sizeOf(e) === 3 ? MUT : INK);
-        for (const ln of lines) { doc.text(ln, cx + pd + z * .9, ty + z * .95); ty += lh[j]; }
+        blocks[posOf(e)].push({ e, z, lines, h: lines.length * lh[j], lh: lh[j] });
       }
-      if (list.length > n && room >= moreH) { doc.setFont('helvetica', 'normal'); doc.setFontSize(c.evSz); T(MUT); doc.text(`+${list.length - n} more`, cx + pd, ty + c.evSz * .95); }
+      // "+N more" follows the group of the first event left out
+      if (list.length > n && room >= moreH) blocks[posOf(list[n])].push({ more: `+${list.length - n} more`, z: c.evSz, h: moreH, lh: moreH });
+      const hOf = b => b.reduce((a, x) => a + x.h, 0), hT = hOf(blocks.top), hM = hOf(blocks.middle), hB = hOf(blocks.bottom);
+      const draw = (items, ty) => { for (const it of items) {
+        if (it.more) { doc.setFont('helvetica', 'normal'); doc.setFontSize(it.z); T(MUT); doc.text(it.more, cx + pd, ty + it.z * .95); ty += it.h; continue; }
+        const { e, z } = it; doc.setFontSize(z); doc.setFont('helvetica', sizeOf(e) === 1 ? 'bold' : 'normal');
+        F(evC(e)); doc.rect(cx + pd, ty + z * .95 - z * .62, z * .6, z * .6, 'F'); T(sizeOf(e) === 3 ? MUT : INK);
+        for (const ln of it.lines) { doc.text(ln, cx + pd + z * .9, ty + z * .95); ty += it.lh; }
+      } };
+      draw(blocks.top, top);
+      draw(blocks.bottom, top + room - hB);
+      draw(blocks.middle, Math.max(top + hT, (top + hT + top + room - hB - hM) / 2));
     }
     if (hLines.length) { doc.setFont('helvetica', 'bold'); doc.setFontSize(hSzFit); T(HINK); hLines.forEach((ln, j) => doc.text(ln, cx + pd, cy + ch - pd - (hLines.length - 1 - j) * hSzFit * 1.1)); }
     link(cx, cy, cw, ch, dayPage[k] || c.fallback);
@@ -2392,14 +2423,14 @@ $('#evForm').addEventListener('submit', async e => {
     const len = allDay ? days : days - 1 + ((toMin(end) ?? 0) - (toMin(start) ?? 0)) / 1440, gap = repeatGap(repeatNow, series ? (base ? base.date : S.day) : base.date);
     if (len > gap) return fail(`This event lasts ${plural(days, 'day')} but repeats every ${plural(gap, 'day')}, so the dates would overlap. Make it shorter or repeat less often.`);
   }
-  const fields = { title, allDay, days: days > 1 ? days : undefined, start: allDay ? '' : start, end: allDay ? '' : end, location: $('#fLoc').value.trim(), notes: $('#fNotes').value.trim(), type: $('#fType').value, size: readSize($('#fSize').value),
+  const fields = { title, allDay, days: days > 1 ? days : undefined, start: allDay ? '' : start, end: allDay ? '' : end, location: $('#fLoc').value.trim(), notes: $('#fNotes').value.trim(), type: $('#fType').value, size: readSize($('#fSize').value), pos: readPos($('#fPos').value),
     color: S.prefs.types.find(t => t.id === $('#fType').value)?.color || base?.color || '#5a6878' };
   if (fields.type) S.lastType = fields.type;
   let ev, note;
   if (base && o?.recurring && radioVal('fScope') === 'one') {
     // only this date: store the differences as an exception
     const ex = { ...(base.exceptions?.[o.occKey] || {}) };
-    for (const f of ['title', 'allDay', 'start', 'end', 'location', 'notes', 'type', 'color', 'size']) { if (fields[f] !== base[f]) ex[f] = fields[f] ?? 2; else delete ex[f]; }
+    for (const f of ['title', 'allDay', 'start', 'end', 'location', 'notes', 'type', 'color', 'size', 'pos']) { if (fields[f] !== base[f]) ex[f] = fields[f] ?? (f === 'pos' ? 'top' : 2); else delete ex[f]; }
     if (days !== spanOf(base)) ex.days = days; else delete ex.days;
     ev = { ...base, exceptions: { ...(base.exceptions || {}), [o.occKey]: ex } };
     note = 'Saved for this date only.';
@@ -2410,6 +2441,7 @@ $('#evForm').addEventListener('submit', async e => {
     if (!repeat) { delete ev.exceptions; delete ev.holidayRule; }
     if (!fields.days) delete ev.days;
     if (!fields.size) delete ev.size;
+    if (!fields.pos) delete ev.pos;
     note = base ? (base.repeat ? 'Saved for the whole series.' : 'Changes saved.') : 'Event added.';
     if (repeat) note += ' ' + repeatText(repeat, ev.date, ev.holidayRule);
   }
@@ -2757,6 +2789,7 @@ function parseICS(text) {
       case 'DESCRIPTION': cur.desc = icsUnescape(value).trim(); break;
       case 'LOCATION': cur.loc = icsUnescape(value).trim(); break;
       case 'X-YEARPLANNER-TEXT-SIZE': cur.size = readSize(value); break;
+      case 'X-YEARPLANNER-POSITION': cur.pos = readPos(value); break;
       case 'CATEGORIES': cur.cats = (cur.cats || []).concat(value.split(/(?<!\\),/).map(x => icsUnescape(x).trim()).filter(Boolean)); break;
       case 'UID': cur.uid = value.trim(); break;
       case 'STATUS': cur.status = value.trim().toUpperCase(); break;
@@ -2848,7 +2881,7 @@ function icsItems(vevents, fromKey, toKey) {
     if (v.status === 'CANCELLED') { cancelled++; continue; }
     const allDay = v.start.allDay || !!v.msAllDay;
     const durMs = v.end ? v.end.d - v.start.d : v.dur ?? (allDay ? 86400000 : 0);
-    const base = { title: v.title || '(No title)', location: v.loc || '', notes: v.desc || '', cats: v.cats || [], size: v.size, uid: v.uid ? v.uid + (v.recid ? '#' + fmt(v.recid.d) : '') : '' };
+    const base = { title: v.title || '(No title)', location: v.loc || '', notes: v.desc || '', cats: v.cats || [], size: v.size, pos: v.pos, uid: v.uid ? v.uid + (v.recid ? '#' + fmt(v.recid.d) : '') : '' };
     if (v.rrule && !v.recid) {
       series++;
       for (const st of expandRRule(v, fromKey, toKey, overrides.get(v.uid))) items.push(...occurrenceItems(base, st, durMs, allDay, fromKey, toKey));
@@ -2889,7 +2922,7 @@ function csvTime(s) {
 }
 function csvItems(rows, fromKey, toKey) {
   const head = rows[0].map(h => h.trim().toLowerCase()), col = n => head.indexOf(n);
-  const C = { subj: col('subject'), sd: col('start date'), st: col('start time'), ed: col('end date'), et: col('end time'), ad: col('all day event'), desc: col('description'), loc: col('location'), cat: col('categories'), size: head.findIndex(x => /^(text )?size$/.test(x)) };
+  const C = { subj: col('subject'), sd: col('start date'), st: col('start time'), ed: col('end date'), et: col('end time'), ad: col('all day event'), desc: col('description'), loc: col('location'), cat: col('categories'), size: head.findIndex(x => /^(text )?size$/.test(x)), pos: head.findIndex(x => /^(text )?(position|placement)$/.test(x)) };
   if (C.subj < 0 || C.sd < 0) throw new Error('csv-columns');
   const items = [];
   for (const r of rows.slice(1)) {
@@ -2897,7 +2930,7 @@ function csvItems(rows, fromKey, toKey) {
     const allDay = C.ad >= 0 && /^(true|yes|1|on)$/i.test((r[C.ad] || '').trim());
     const ed = C.ed >= 0 ? csvDate(r[C.ed]) : null;
     const base = { title: (r[C.subj] || '').trim() || '(No title)', location: C.loc >= 0 ? (r[C.loc] || '').trim() : '', notes: C.desc >= 0 ? (r[C.desc] || '').trim() : '',
-      cats: C.cat >= 0 ? (r[C.cat] || '').split(';').map(x => x.trim()).filter(Boolean) : [], uid: '', size: C.size >= 0 ? readSize(r[C.size]) : undefined };
+      cats: C.cat >= 0 ? (r[C.cat] || '').split(';').map(x => x.trim()).filter(Boolean) : [], uid: '', size: C.size >= 0 ? readSize(r[C.size]) : undefined, pos: C.pos >= 0 ? readPos(r[C.pos]) : undefined };
     if (allDay) {
       const days = ed ? Math.max(1, Math.round(utcDay(ed) - utcDay(sd))) : 1;
       items.push(...occurrenceItems(base, sd, days * 86400000, true, fromKey, toKey));
@@ -3006,7 +3039,7 @@ async function runImport() {
   if (plan.newTypes.length) setPref({ types: [...S.prefs.types, ...plan.newTypes] });
   const batch = 'b' + Date.now().toString(36);
   const evs = plan.fresh.map((it, i) => ({ id: 'o' + Date.now().toString(36) + i.toString(36) + Math.random().toString(36).slice(2, 6),
-    date: it.date, ...(it.days > 1 ? { days: it.days } : {}), title: it.title.slice(0, 140), allDay: it.allDay, start: it.start, end: it.end, location: (it.location || '').slice(0, 200), notes: it.notes.slice(0, 4000), ...(it.size ? { size: it.size } : {}), type: it.type, color: it.color,
+    date: it.date, ...(it.days > 1 ? { days: it.days } : {}), title: it.title.slice(0, 140), allDay: it.allDay, start: it.start, end: it.end, location: (it.location || '').slice(0, 200), notes: it.notes.slice(0, 4000), ...(it.size ? { size: it.size } : {}), ...(it.pos ? { pos: it.pos } : {}), type: it.type, color: it.color,
     uid: it.uid, source: 'outlook', batch, tz: LOCAL_TZ }));
   for (const e of evs) S.events[e.id] = e;
   lsWrite(); render();
@@ -3092,6 +3125,7 @@ function icsEventLines(e, date, start, end, allDay, title, notes, type, days = 1
   if (loc) L.push(`LOCATION:${icsEscape(loc)}`);
   if (t) L.push(`CATEGORIES:${icsEscape(t.name)}`);
   if (sizeOf(e) !== 2) L.push(`X-YEARPLANNER-TEXT-SIZE:${sizeOf(e)}`);
+  if (posOf(e) !== 'top') L.push(`X-YEARPLANNER-POSITION:${posOf(e).toUpperCase()}`);
   return L;
 }
 function buildICS(list, hols) {
@@ -3169,11 +3203,11 @@ async function saveFile(name, blob) {
 function csvTemplate() {
   const q = v => `"${String(v).replace(/"/g, '""')}"`, d = (i, day) => { const { y, m } = pMonth(S.year, i); return `${m + 1}/${day}/${y}`; };
   const rows = [
-    ['Subject', 'Start Date', 'Start Time', 'End Date', 'End Time', 'All day event', 'Description', 'Location', 'Categories', 'Text Size'],
-    ['Team meeting', d(0, 12), '9:00 AM', d(0, 12), '10:00 AM', 'False', 'A timed event on one day', 'Room 4', 'Team meeting', ''],
-    ['Report due', d(1, 15), '', d(1, 16), '', 'True', 'An all-day event: End Date is the day after. Text Size 1 prints it largest', '', 'Deadline', '1'],
-    ['Conference trip', d(2, 3), '', d(2, 8), '', 'True', 'A multi-day all-day event: the 3rd to the 7th', 'Lisbon', '', '2'],
-    ['Overnight flight', d(3, 10), '10:00 PM', d(3, 11), '6:00 AM', 'False', 'A timed event that ends the next day. Text Size 3 prints it smallest', '', '', '3'],
+    ['Subject', 'Start Date', 'Start Time', 'End Date', 'End Time', 'All day event', 'Description', 'Location', 'Categories', 'Text Size', 'Position'],
+    ['Team meeting', d(0, 12), '9:00 AM', d(0, 12), '10:00 AM', 'False', 'A timed event on one day', 'Room 4', 'Team meeting', '', ''],
+    ['Report due', d(1, 15), '', d(1, 16), '', 'True', 'An all-day event: End Date is the day after. Text Size 1 prints it largest; Position Bottom puts it at the foot of the day box', '', 'Deadline', '1', 'Bottom'],
+    ['Conference trip', d(2, 3), '', d(2, 8), '', 'True', 'A multi-day all-day event: the 3rd to the 7th, in the middle of each day box', 'Lisbon', '', '2', 'Middle'],
+    ['Overnight flight', d(3, 10), '10:00 PM', d(3, 11), '6:00 AM', 'False', 'A timed event that ends the next day. Text Size 3 prints it smallest', '', '', '3', 'Top'],
   ];
   return '\uFEFF' + rows.map(r => r.map(q).join(',')).join('\r\n') + '\r\n';
 }
@@ -3224,13 +3258,18 @@ function readBirthdayLines(text, defKind = 'birthday') {
     if (!line.trim()) return;
     const tab = line.includes('\t'), parts = tab ? line.split('\t') : null;
     let name, rest, kind = null;
-    if (tab) { name = parts[0]; rest = parts[1] || ''; kind = kindWord(parts[2]); }
+    let size, pos;
+    // the words after the date: a type, "size 1"-"size 3", and top / middle / bottom, in any order
+    const extra = w => { w = String(w || '').trim(); const sm = w.match(/^(?:text )?size:? ?([123])$/i);
+      if (sm) { size = readSize(sm[1]); return true; } if (/^(top|middle|center|centre|bottom)$/i.test(w)) { pos = readPos(w); return true; }
+      const k = kindWord(w); if (k) { kind = k; return true; } return false; };
+    if (tab) { name = parts[0]; rest = parts[1] || ''; parts.slice(2).forEach(extra); }
     else { const cut = line.indexOf(','); name = cut < 0 ? '' : line.slice(0, cut); rest = cut < 0 ? '' : line.slice(cut + 1); }
-    if (!tab) { const last = rest.lastIndexOf(','); if (last >= 0 && kindWord(rest.slice(last + 1))) { kind = kindWord(rest.slice(last + 1)); rest = rest.slice(0, last); } }
+    if (!tab) for (let last = rest.lastIndexOf(','); last >= 0 && extra(rest.slice(last + 1)); last = rest.lastIndexOf(',')) rest = rest.slice(0, last);
     name = name.trim().replace(/^"|"$/g, '');
     if (i === 0 && /^name$/i.test(name)) return; // a pasted header row
     const b = parseBirthday(rest.replace(/^\s*"|"\s*$/g, ''));
-    if (!name || !b) bad.push({ n: i + 1, line: line.trim() }); else ok.push({ name: name.slice(0, 100), kind: kind || defKind, ...b });
+    if (!name || !b) bad.push({ n: i + 1, line: line.trim() }); else ok.push({ name: name.slice(0, 100), kind: kind || defKind, ...b, ...(size ? { size } : {}), ...(pos ? { pos } : {}) });
   });
   return { ok, bad };
 }
@@ -3241,7 +3280,7 @@ function birthdayCSVToLines(text) {
   const h = rows[0].map(c => c.trim().toLowerCase()), col = re => h.findIndex(c => re.test(c));
   const nc = col(/^(name|full name|display name|who|title)$/);
   const parts = [col(/^(first name|given name)$/), col(/^(middle name|additional name)$/), col(/^(last name|family name|surname)$/)].filter(i => i >= 0);
-  const kc = col(/^(type|kind|occasion|category|event)$/);
+  const kc = col(/^(type|kind|occasion|category|event)$/), sc = col(/^(text )?size$/), pc = col(/^(text )?(position|placement)$/);
   const dateCols = [];
   const dc = col(/^(date|when|day)$/); if (dc >= 0) dateCols.push([dc, null]);
   const bc = col(/^(birthday|birth ?date|date of birth|dob)$/); if (bc >= 0) dateCols.push([bc, 'birthday']);
@@ -3259,7 +3298,8 @@ function birthdayCSVToLines(text) {
       let who = name, k = kind && typeof kind === 'object' ? kindWord(r[kind.li]) : kind || kindWord(r[kc]) || '';
       // a Google event with its own label ("Graduation") keeps it: "Cy Do’s graduation"
       if (kind && typeof kind === 'object' && !k) { const lbl = clean(r[kind.li]).toLowerCase(); if (lbl) who = `${possessive(name)} ${lbl}`; k = 'other'; }
-      out.push(`${who}, ${v.trim()}${k ? ', ' + k : ''}`);
+      const sz = sc >= 0 ? readSize(r[sc]) : undefined, ps = pc >= 0 ? readPos(r[pc]) : undefined;
+      out.push(`${who}, ${v.trim()}${k ? ', ' + k : ''}${sz ? ', size ' + sz : ''}${ps ? ', ' + ps : ''}`);
     }
   }
   return out.join('\n');
@@ -3289,7 +3329,8 @@ function showBdays() {
     const nx = nextBirthday(b), now = ageOn(b, today), next = b.y ? +nx.slice(0, 4) - b.y : null;
     const nowTxt = now === null ? '—' : b.kind === 'birthday' ? `Age ${now}` : plural(now, 'year');
     const nextTxt = next ? (b.kind === 'birthday' ? ` (turns ${next})` : ` (${b.kind === 'anniversary' ? ordinal(next) : plural(next, 'year')})`) : '';
-    return `<tr><td>${esc(b.title)}</td><td>${YEARLY[b.kind].name}</td><td>${md(b)}</td><td>${nowTxt}</td><td>${fmtShort(nx)}${nextTxt}</td></tr>`;
+    const look = [b.size ? `size ${b.size}` : '', b.pos || ''].filter(Boolean).join(', ');
+    return `<tr><td>${esc(b.title)}${look ? ` <span class="note">(${look})</span>` : ''}</td><td>${YEARLY[b.kind].name}</td><td>${md(b)}</td><td>${nowTxt}</td><td>${fmtShort(nx)}${nextTxt}</td></tr>`;
   }).join('');
   $('#bdTable').hidden = !plan.fresh.length;
   const n = plan.fresh.length, bits = [];
@@ -3322,7 +3363,7 @@ async function runBirthdays() {
     const date = fmt(new Date(b.y || 2000, b.m, b.d)), t = typeFor[b.kind];
     return { id: 'bd' + Date.now().toString(36) + i.toString(36) + Math.random().toString(36).slice(2, 6), date, title: b.title.slice(0, 140), allDay: true, start: '', end: '',
       location: '', notes: '', type: t.id, color: t.color, repeat: { freq: 'yearly', interval: 1, endType: 'never' },
-      yearly: b.kind, ...(b.y ? { since: b.y } : {}), source: 'yearly-dates', batch, tz: LOCAL_TZ };
+      yearly: b.kind, ...(b.y ? { since: b.y } : {}), ...(b.size ? { size: b.size } : {}), ...(b.pos ? { pos: b.pos } : {}), source: 'yearly-dates', batch, tz: LOCAL_TZ };
   });
   for (const e of evs) S.events[e.id] = e;
   lsWrite(); render();
@@ -3359,7 +3400,7 @@ $('#bdFile').onchange = async e => {
   if (lines) { $('#bdText').value = ($('#bdText').value.trim() ? $('#bdText').value.trim() + '\n' : '') + lines; $('#bdDropHint').textContent = f.name; }
   showBdays();
 };
-$('#bdTemplate').onclick = () => saveFile('year-planner-yearly-dates-template.csv', new Blob(['\uFEFFName,Date,Type\r\nSam Lee,4/12/1986,Birthday\r\nGrandma Rose,March 3,Birthday\r\nMom & Dad,6/20/1985,Anniversary\r\nGrandpa Joe,2015-11-02,Memorial\r\nMoved to Portland,8/1/2019,Other\r\n'], { type: 'text/csv' }));
+$('#bdTemplate').onclick = () => saveFile('year-planner-yearly-dates-template.csv', new Blob(['\uFEFFName,Date,Type,Text Size,Position\r\nSam Lee,4/12/1986,Birthday,1,Top\r\nGrandma Rose,March 3,Birthday,,\r\nMom & Dad,6/20/1985,Anniversary,2,Middle\r\nGrandpa Joe,2015-11-02,Memorial,3,Bottom\r\nMoved to Portland,8/1/2019,Other,,\r\n'], { type: 'text/csv' }));
 $('#olTemplate').onclick = () => saveFile('year-planner-import-template.csv', new Blob([csvTemplate()], { type: 'text/csv' }));
 async function runOutlookExport() {
   const msg = $('#olExpMsg'), btn = $('#olExpGo'), fmtSel = radioVal('olFmt');
