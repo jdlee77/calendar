@@ -457,6 +457,7 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
       <label><input type="radio" name="olTab" value="import" checked><span>Import from Outlook</span></label>
       <label><input type="radio" name="olTab" value="export"><span>Export to Outlook</span></label>
       <label><input type="radio" name="olTab" value="backup"><span>Back up &amp; restore</span></label>
+      <label><input type="radio" name="olTab" value="bdays"><span>Birthdays</span></label>
     </div>
 
     <section id="olImport" class="olsec">
@@ -517,6 +518,22 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
           <dd>Double-click the .ics file, or drag it onto the calendar.</dd>
         </dl>
       </details>
+    </section>
+
+    <section id="olBdays" class="olsec" hidden>
+      <p class="note" style="margin:0">Add birthdays as all-day events that repeat every year. Each year shows the age they turn, like “Sam Lee’s 40th birthday”. Leave out the year if you don't know it.</p>
+      <label class="field"><span>One person per line: name, then birthday</span>
+        <textarea id="bdText" rows="7" spellcheck="false" placeholder="Sam Lee, 4/12/1986&#10;Alex Kim, 1990-11-03&#10;Grandma Rose, March 3"></textarea></label>
+      <label class="drop" id="bdDrop">
+        <input type="file" id="bdFile" accept=".csv,.txt,text/csv,text/plain">
+        <b>Or choose a .csv file</b><span id="bdDropHint">with Name and Birthday columns, or a contacts export from Google or Outlook</span>
+      </label>
+      <p class="note" style="margin:0"><button type="button" class="linkbtn" id="bdTemplate">Download a birthdays .csv template</button>. Dates can be month/day/year, year-month-day, or written out like April 12, 1986.</p>
+      <div class="summary" id="bdSummary" hidden></div>
+      <div style="overflow-x:auto"><table class="cctable" id="bdTable" hidden><thead><tr><th>Name</th><th>Birthday</th><th>Age today</th><th>Next birthday</th></tr></thead><tbody></tbody></table></div>
+      <button class="btn primary" id="bdGo" style="align-self:flex-start" disabled>Add birthdays</button>
+      <p class="msg" id="bdMsg" role="status"></p>
+      <div id="bdUndoWrap" hidden><button class="btn" id="bdUndo">Remove the birthdays just added</button></div>
     </section>
 
     <section id="olBackup" class="olsec" hidden>
@@ -816,7 +833,9 @@ function seriesDates(e, fromKey, toKey) {
   const endKey = r.endType === 'until' && r.until && r.until < toKey ? r.until : toKey, end = parse(endKey), from = parse(fromKey);
   const count = r.endType === 'count' ? Math.max(1, r.count || 1) : Infinity;
   let n = 0;
-  for (let d = new Date(st0); d <= end; d.setDate(d.getDate() + 1)) {
+  // only a count limit needs every date from the start; otherwise begin at the range (matters for birthdays from decades ago)
+  const d0 = count === Infinity && from > st0 ? from : st0;
+  for (let d = new Date(d0); d <= end; d.setDate(d.getDate() + 1)) {
     if (!matchesRepeat(r, d, st0)) continue;
     if (++n > count) break;
     if (d >= from) out.push(fmt(d));
@@ -829,6 +848,13 @@ const OCC_FIELDS = ['title', 'notes', 'type', 'color', 'location'];
 const locOf = e => (e.location ?? splitLocation(e.notes).loc ?? '').trim();
 const notesOf = e => e.location !== undefined ? (e.notes || '') : splitLocation(e.notes).desc;
 const MAX_SPAN = 366;
+const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+// "Sam's birthday" in 2026 for someone born in 1986 reads "Sam's 40th birthday"
+function ageTitle(title, born, k) {
+  const age = born ? +k.slice(0, 4) - born : 0;
+  if (age < 1) return title;
+  return /['’]s? birthday$/i.test(title) ? title.replace(/(['’]s?) birthday$/i, `$1 ${ordinal(age)} birthday`) : `${title} (${age})`;
+}
 const spanOf = (e, ex) => Math.min(MAX_SPAN, Math.max(1, ex?.days ?? e.days ?? 1));
 // the longest span any occurrence of an event can have, so ranges can look back far enough to catch it
 const maxSpanOf = e => Math.max(spanOf(e), ...Object.values(e.exceptions || {}).map(x => spanOf(e, x)));
@@ -861,7 +887,8 @@ function expandEvent(e, fromKey, toKey) {
     const o = { ...e, date, last, days: daysBetween(date, last) + 1, start, end, allDay, occKey: e.repeat ? occKey : null, recurring: !!e.repeat, shiftedFrom, byRule,
       wall: { date: wallDate, start: ws, end: we, last: wallLast, days: span }, tzDiff: !allDay && !!ws && tz !== disp, base: e };
     if (ex) for (const f of OCC_FIELDS) if (ex[f] !== undefined) o[f] = ex[f];
-    o.holiday = holidayOn(date);
+    if (e.bday) { o.plainTitle = o.title; o.title = ageTitle(o.title, e.born, wallDate); }
+    o.holiday = e.bday ? null : holidayOn(date); // a birthday on a holiday isn't a clash to review
     o.acked = !!o.holiday && (e.repeat ? ex?.ack : e.holAck) === date;
     out.push(o);
   }
@@ -1049,7 +1076,7 @@ function fillForm(e) {
   $('#formTitle').textContent = e ? (e.recurring ? 'Edit repeating event' : 'Edit event') : 'New event';
   $('#saveBtn').textContent = e ? 'Save changes' : 'Add event';
   $('#newBtn').hidden = !e; $('#delBtn').hidden = !e; disarm();
-  $('#fTitle').value = e?.title || '';
+  $('#fTitle').value = e?.plainTitle ?? e?.title ?? '';
   $('#fAllDay').checked = !!e?.allDay;
   $('#fStart').value = (e ? e.wall.start : '') || '09:00'; $('#fEnd').value = (e ? e.wall.end : '') || '10:00';
   $('#fLast').min = e ? e.wall.date : S.day; $('#fLast').value = e ? e.wall.last : S.day;
@@ -2840,6 +2867,132 @@ function csvTemplate() {
   ];
   return '\uFEFF' + rows.map(r => r.map(q).join(',')).join('\r\n') + '\r\n';
 }
+/* --- birthdays --- */
+const MON_RE = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
+const monIdx = w => ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(w.slice(0, 3).toLowerCase());
+// a birthday as { m (0-11), d, y (or null when unknown) }, or null when it can't be read
+function parseBirthday(raw) {
+  const t = String(raw || '').trim().replace(/\s+/g, ' ').replace(/(\d)(st|nd|rd|th)\b/gi, '$1');
+  let m, d, y = null, r;
+  if ((r = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) [y, m, d] = [+r[1], +r[2] - 1, +r[3]];
+  else if ((r = t.match(/^--(\d{1,2})-(\d{1,2})$/))) [m, d] = [+r[1] - 1, +r[2]]; // Google contacts, no year
+  else if ((r = t.match(/^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2}|\d{4}))?$/))) { [m, d] = [+r[1] - 1, +r[2]]; if (r[3]) y = +r[3]; }
+  else if ((r = t.match(new RegExp(`^(${MON_RE})\\.? (\\d{1,2}),?(?: (\\d{4}))?$`, 'i')))) { [m, d] = [monIdx(r[1]), +r[2]]; if (r[3]) y = +r[3]; }
+  else if ((r = t.match(new RegExp(`^(\\d{1,2}) (${MON_RE})\\.?,?(?: (\\d{4}))?$`, 'i')))) { [m, d] = [monIdx(r[2]), +r[1]]; if (r[3]) y = +r[3]; }
+  else return null;
+  if (y !== null && y < 100) { const now = new Date().getFullYear() % 100; y = y === 0 ? null : y + (y > now ? 1900 : 2000); } // Outlook writes 0/0/00 for none
+  if (!(m >= 0 && m <= 11) || d < 1 || d > [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m]) return null;
+  if (y !== null && (y < 1800 || fmt(new Date(y, m, d)) > fmt(new Date()) || (m === 1 && d === 29 && new Date(y, 1, 29).getMonth() !== 1))) return null;
+  return { m, d, y };
+}
+// "name, birthday" per line (a tab also works); the first comma splits, so a date like "April 12, 1986" stays whole
+function readBirthdayLines(text) {
+  const ok = [], bad = [];
+  String(text || '').split(/\r?\n/).forEach((line, i) => {
+    if (!line.trim()) return;
+    const cut = line.includes('\t') ? line.indexOf('\t') : line.indexOf(',');
+    const name = (cut < 0 ? '' : line.slice(0, cut)).trim().replace(/^"|"$/g, ''), b = cut < 0 ? null : parseBirthday(line.slice(cut + 1).replace(/^\s*"|"\s*$/g, ''));
+    if (i === 0 && /^name$/i.test(name)) return; // a pasted header row
+    if (!name || !b) bad.push({ n: i + 1, line: line.trim() }); else ok.push({ name: name.slice(0, 100), ...b });
+  });
+  return { ok, bad };
+}
+// a .csv: Name + Birthday columns, or a Google or Outlook contacts export (First/Middle/Last Name + Birthday)
+function birthdayCSVToLines(text) {
+  const rows = parseCSV(text.replace(/^\uFEFF/, '')); if (!rows.length) return '';
+  const h = rows[0].map(c => c.trim().toLowerCase()), col = re => h.findIndex(c => re.test(c));
+  const bc = col(/^(birthday|birth ?date|date of birth|dob|date)$/), nc = col(/^(name|full name|display name)$/);
+  const parts = [col(/^(first name|given name)$/), col(/^(middle name|additional name)$/), col(/^(last name|family name|surname)$/)].filter(i => i >= 0);
+  const header = bc >= 0;
+  // rows without a birthday are skipped (Outlook writes 0/0/00 for none)
+  const nameOf = r => (nc >= 0 && r[nc]?.trim() ? r[nc] : parts.map(i => r[i] || '').join(' ')).replace(/[,\t]/g, ' ').replace(/\s+/g, ' ').trim();
+  return (header ? rows.slice(1) : rows).map(r => header ? [nameOf(r), r[bc] || ''] : [r[0] || '', r.slice(1).join(',')])
+    .filter(([n, b]) => n.trim() || b.trim()).filter(([, b]) => !header || (b.trim() && !/^0+[/.-]0+[/.-]0+$/.test(b.trim()))).map(([n, b]) => `${n.trim()}, ${b.trim()}`).join('\n');
+}
+const bdKey = (title, m, d) => `${title.trim().toLowerCase()}|${m}-${d}`;
+const possessive = name => name + (/s$/i.test(name) ? '’' : '’s');
+function nextBirthday({ m, d }) {
+  const t = fmt(new Date()), yr = new Date().getFullYear(), on = y => fmt(new Date(y, m, Math.min(d, new Date(y, m + 1, 0).getDate())));
+  return on(yr) >= t ? on(yr) : on(yr + 1);
+}
+const ageOn = (b, k) => b.y ? +k.slice(0, 4) - b.y - (k.slice(5) < `${String(b.m + 1).padStart(2, '0')}-${String(b.d).padStart(2, '0')}` ? 1 : 0) : null;
+function planBirthdays() {
+  const { ok, bad } = readBirthdayLines($('#bdText').value), have = new Set(), seen = new Set(), fresh = [];
+  for (const e of Object.values(S.events)) if (e.bday) { const k = parse(e.bdate || e.date); have.add(bdKey(e.title, k.getMonth(), k.getDate())); }
+  let dupes = 0;
+  for (const b of ok) {
+    const title = `${possessive(b.name)} birthday`, k = bdKey(title, b.m, b.d);
+    if (have.has(k) || seen.has(k)) { dupes++; continue; }
+    seen.add(k); fresh.push({ ...b, title });
+  }
+  return { fresh, bad, dupes };
+}
+function showBdays() {
+  const plan = planBirthdays(), body = $('#bdTable tbody'), today = fmt(new Date());
+  const md = b => `${MONTHS[b.m].slice(0, 3)} ${b.d}${b.y ? ', ' + b.y : ''}`;
+  body.innerHTML = plan.fresh.map(b => { const nx = nextBirthday(b), age = ageOn(b, today), turns = b.y ? +nx.slice(0, 4) - b.y : null;
+    return `<tr><td>${esc(b.name)}</td><td>${md(b)}</td><td>${age ?? '—'}</td><td>${fmtShort(nx)}${turns ? ` (turns ${turns})` : ''}</td></tr>`; }).join('');
+  $('#bdTable').hidden = !plan.fresh.length;
+  const bits = [];
+  if (plan.fresh.length) bits.push(`<b>${plural(plan.fresh.length, 'birthday')}</b> ready to add.`);
+  if (plan.dupes) bits.push(`${plan.dupes} already in your calendar will be skipped.`);
+  if (plan.bad.length) bits.push(`Couldn’t read ${plan.bad.length === 1 ? 'line' : 'lines'} ${plan.bad.slice(0, 5).map(x => `${x.n} (“${esc(x.line.slice(0, 40))}”)`).join(', ')}${plan.bad.length > 5 ? ` and ${plan.bad.length - 5} more` : ''}. Write a name, a comma, then a date.`);
+  $('#bdSummary').innerHTML = bits.join(' '); $('#bdSummary').hidden = !bits.length;
+  $('#bdGo').disabled = !plan.fresh.length; $('#bdGo').textContent = plan.fresh.length ? `Add ${plural(plan.fresh.length, 'birthday')}` : 'Add birthdays';
+}
+const BD_KEY = 'yearplanner.lastBirthdays';
+function showBdUndo() {
+  let last = null; try { last = JSON.parse(localStorage.getItem(BD_KEY) || 'null'); } catch {}
+  const n = last ? Object.values(S.events).filter(e => e.batch === last.batch).length : 0;
+  $('#bdUndoWrap').hidden = !n; if (n) $('#bdUndo').textContent = `Remove the ${plural(n, 'birthday')} just added`;
+}
+async function runBirthdays() {
+  const plan = planBirthdays(), msg = $('#bdMsg'); if (!plan.fresh.length) return;
+  $('#bdGo').disabled = true;
+  let type = S.prefs.types.find(t => t.id === 'birthday');
+  if (!type) { type = { id: 'birthday', name: 'Birthday', color: '#2f74c0', shade: false }; setPref({ types: [...S.prefs.types, type] }); }
+  const batch = 'b' + Date.now().toString(36);
+  const evs = plan.fresh.map((b, i) => {
+    // the series starts on the birth date, or in 2000 (a leap year, for Feb 29) when the year isn't known
+    const date = fmt(new Date(b.y || 2000, b.m, b.d));
+    return { id: 'bd' + Date.now().toString(36) + i.toString(36) + Math.random().toString(36).slice(2, 6), date, title: b.title.slice(0, 140), allDay: true, start: '', end: '',
+      location: '', notes: '', type: type.id, color: type.color, repeat: { freq: 'yearly', interval: 1, endType: 'never' },
+      bday: true, ...(b.y ? { born: b.y } : {}), source: 'birthdays', batch, tz: LOCAL_TZ };
+  });
+  for (const e of evs) S.events[e.id] = e;
+  lsWrite(); render();
+  try { localStorage.setItem(BD_KEY, JSON.stringify({ batch, count: evs.length })); } catch {}
+  msg.className = 'msg'; msg.textContent = coll ? `Saving ${plural(evs.length, 'birthday')} to your account…` : `Added ${plural(evs.length, 'birthday')}.`;
+  const r = await writeMany(evs, 'set', (d, t) => { msg.textContent = `Saving to your account… ${d} of ${t}`; });
+  if (r.failed) { msg.textContent = `Added ${evs.length - r.failed} birthdays. ${r.failed} couldn’t be saved to your account; add them again to retry.`; msg.className = 'msg err'; }
+  else msg.textContent = `Added ${plural(evs.length, 'birthday')}.`;
+  $('#bdText').value = ''; $('#bdDropHint').textContent = 'with Name and Birthday columns, or a contacts export from Google or Outlook';
+  showBdays(); showBdUndo(); updateOutlookExport();
+}
+async function undoBirthdays() {
+  let last = null; try { last = JSON.parse(localStorage.getItem(BD_KEY) || 'null'); } catch {}
+  const b = $('#bdUndo'); if (!last) return;
+  if (!b.classList.contains('armed')) { b.classList.add('armed', 'danger'); b.textContent = 'Click again to remove them'; return; }
+  b.classList.toggle('armed', false); b.classList.toggle('danger', false);
+  const ids = Object.values(S.events).filter(e => e.batch === last.batch).map(e => e.id);
+  ids.forEach(id => delete S.events[id]); lsWrite(); render();
+  const r = await writeMany(ids, 'delete', () => {});
+  $('#bdMsg').className = 'msg'; $('#bdMsg').textContent = r.failed ? `${r.failed} couldn’t be removed from your account; try again.` : `Removed ${plural(ids.length, 'birthday')}.`;
+  if (!r.failed) try { localStorage.setItem(BD_KEY, 'null'); } catch {}
+  showBdUndo(); showBdays();
+}
+$('#bdText').addEventListener('input', showBdays);
+$('#bdGo').onclick = runBirthdays;
+$('#bdUndo').onclick = undoBirthdays;
+$('#bdFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  let text = ''; try { text = await f.text(); } catch { $('#bdMsg').className = 'msg err'; $('#bdMsg').textContent = 'That file couldn’t be opened.'; return; }
+  const lines = birthdayCSVToLines(text);
+  $('#bdMsg').className = lines ? 'msg' : 'msg err'; $('#bdMsg').textContent = lines ? '' : 'No birthdays were found in that file. It needs a Birthday column, or name and date on each row.';
+  if (lines) { $('#bdText').value = ($('#bdText').value.trim() ? $('#bdText').value.trim() + '\n' : '') + lines; $('#bdDropHint').textContent = f.name; }
+  showBdays();
+};
+$('#bdTemplate').onclick = () => saveFile('year-planner-birthdays-template.csv', new Blob(['\uFEFFName,Birthday\r\nSam Lee,4/12/1986\r\nAlex Kim,1990-11-03\r\nGrandma Rose,March 3\r\n'], { type: 'text/csv' }));
 $('#olTemplate').onclick = () => saveFile('year-planner-import-template.csv', new Blob([csvTemplate()], { type: 'text/csv' }));
 async function runOutlookExport() {
   const msg = $('#olExpMsg'), btn = $('#olExpGo'), fmtSel = radioVal('olFmt');
@@ -2976,7 +3129,7 @@ async function runRestore() {
 
 /* --- wiring --- */
 $('#openOutlook').onclick = () => { $('#olMsg').textContent = ''; $('#olExpMsg').textContent = ''; $('#bkMsg').textContent = ''; $('#rsMsg').textContent = ''; updateBackupSummary(); showRestorePreview(); showUndo(); updateOutlookExport(); if (olFile) showImportPreview(); open('outlook'); };
-$$('input[name=olTab]').forEach(i => i.onchange = () => { const t = radioVal('olTab'); $('#olImport').hidden = t !== 'import'; $('#olExport').hidden = t !== 'export'; $('#olBackup').hidden = t !== 'backup'; updateOutlookExport(); updateBackupSummary(); showRestorePreview(); showUndo(); });
+$$('input[name=olTab]').forEach(i => i.onchange = () => { const t = radioVal('olTab'); $('#olImport').hidden = t !== 'import'; $('#olExport').hidden = t !== 'export'; $('#olBackup').hidden = t !== 'backup'; $('#olBdays').hidden = t !== 'bdays'; if (t === 'bdays') { showBdays(); showBdUndo(); } updateOutlookExport(); updateBackupSummary(); showRestorePreview(); showUndo(); });
 $('#olFile').onchange = e => readImportFile(e.target.files[0]);
 const drop = $('#olDrop');
 ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));

@@ -65,6 +65,9 @@ _Avoid_: recurrence (for the event itself)
 **Exception**
 : A change to a single occurrence of a series: removed, moved, kept on a holiday, or given different details (including a different span length).
 
+**Birthday**
+: A yearly all-day series for one person, made by the birthday import. It may know the birth year; then each occurrence shows the age the person turns that year ("Sam Lee’s 40th birthday"). A Feb 29 birthday falls on Feb 28 in other years. Birthdays never raise a holiday warning.
+
 ## Holidays
 
 **Holiday**
