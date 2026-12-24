@@ -61,6 +61,10 @@ _Avoid_: long event, banner event
 **Display time zone**
 : The time zone that times are shown in: the computer's time zone, or one chosen in Settings.
 
+**Day box**
+: One date's square on the year view and on PDF year and month pages. It holds the date, colour bands (holiday first, then shaded event types, at most four, or weekend shading when there are none), the events placed by position, "+N more" when they don't all fit, and the holiday name at the foot. The screen has room for three events; paper fits as many as the box's height allows at each event's text size. Either way, the events left out are the last ones in position order, and "+N more" goes in the group of the first one left out. Day pages are not day boxes.
+_Avoid_: cell, square, tile
+
 **Position**
 : Where an event's title sits in its day box: top, middle or bottom. Top is the default and is stored as no value. Top events stack under the date, bottom events sit above the holiday name, and middle events are centered in the space between. It applies to the year view and the year and month pages of PDFs, not to day pages.
 _Avoid_: alignment, placement

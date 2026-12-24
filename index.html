@@ -787,6 +787,29 @@ const evColor = e => typeOf(e)?.color || e.color || '#5a6878';
 const rgba = (hex, a) => { const [r, g, b] = hexRgb(hex); return `rgba(${r},${g},${b},${a})`; };
 // shaded types present on a day, in the order of the types list
 const shadedTypes = list => S.prefs.typeShade ? S.prefs.types.filter(t => t.shade && list.some(e => typeOf(e)?.id === t.id)) : [];
+
+/* ---------- Day box ----------
+   What goes in one date's square on the year view and on PDF year and month pages (CONTEXT.md › Day box). The year view
+   and the PDF are two adapters: they say how much room the box has and how tall each event is, then draw what this returns.
+     dayBox({ weekday, holiday, events, typeShade, room, heightOf, moreHeight }) →
+       { holiday, clashes, weekend, bands, shadeWeekend, groups: { top, middle, bottom }, shown, more, spare }
+   bands: [{ holiday: 'holiday' | 'observed' } | { type }], holiday first, at most 4; shadeWeekend when there are none.
+   Events are placed top, then middle, then bottom (each kept in its order); those that don't fit in `room` are left out,
+   and `more` ({ count, group }) says how many and goes in the group of the first one left out, if it fits. */
+const BOX_BANDS = 4;
+function dayBox({ weekday, holiday = null, events = [], typeShade = true, room = Infinity, heightOf = () => 1, moreHeight = 1 }) {
+  const weekend = !!S.prefs.weekend && (weekday === 0 || weekday === 6);
+  const bands = [...(holiday ? [{ holiday: holiday.observed ? 'observed' : 'holiday' }] : []), ...(typeShade ? shadedTypes(events).map(type => ({ type })) : [])].slice(0, BOX_BANDS);
+  const order = [...events].sort((a, b) => POSITIONS.indexOf(posOf(a)) - POSITIONS.indexOf(posOf(b)));
+  const h = order.map(heightOf);
+  let n = 0, used = 0;
+  while (n < order.length && used + h[n] <= room) { used += h[n]; n++; }
+  if (n < order.length) while (n > 0 && used + moreHeight > room) { n--; used -= h[n]; } // make room for "+N more"
+  const more = n < order.length && room >= moreHeight ? { count: order.length - n, group: posOf(order[n]) } : null;
+  const shown = order.slice(0, n), groups = Object.fromEntries(POSITIONS.map(p => [p, shown.filter(e => posOf(e) === p)]));
+  return { holiday, clashes: events.filter(conflictOf).length, weekend, bands, shadeWeekend: weekend && !bands.length, groups, shown, more,
+    spare: room - used - (more ? moreHeight : 0) };
+}
 const LOCAL_TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } })();
 const S = { year: new Date().getFullYear(), events: {}, prefs: { ...DEFAULT_PREFS }, day: null, editId: null };
 
@@ -1148,24 +1171,21 @@ function renderYear() {
       if (wk && i % 7 === 0) { const n = rowWeek(y, m, lead, i / 7, ws); cells += `<div class="wkn" title="Week ${n}" aria-hidden="true">${n}</div>`; }
       if (d < 1 || d > days) { cells += '<div class="cell pad"></div>'; continue; }
       const k = key(y, m, d), wd = new Date(y, m, d).getDay(), h = hol.get(k), list = ev[k] || [];
+      // the screen has room for three events; "+N more" is small and takes no room
+      const box = dayBox({ weekday: wd, holiday: h, events: list, room: 3, moreHeight: 0 }), conf = box.clashes;
       const cls = ['cell'];
-      if (S.prefs.weekend && (wd === 0 || wd === 6)) cls.push('we');
+      if (box.weekend) cls.push('we');
       if (h) cls.push(h.observed ? 'obs' : 'hol');
       if (k === today) cls.push('today');
-      const conf = list.filter(conflictOf).length;
       if (conf) cls.push('conf');
-      const typeBands = shadedTypes(list).map(t => rgba(t.color, S.prefs.typeStr / 100));
-      const bands = [...(h ? [h.observed ? 'var(--obs-bg)' : 'var(--hol-bg)'] : []), ...typeBands].slice(0, 4);
+      const css = b => b.type ? rgba(b.type.color, S.prefs.typeStr / 100) : b.holiday === 'observed' ? 'var(--obs-bg)' : 'var(--hol-bg)', bands = box.bands;
       // holiday-only days keep their class shading; days with a shaded event type get side-by-side bands
-      const bg = typeBands.length
-        ? ` style="background:linear-gradient(90deg,${bands.map((b, j) => `${b} ${(j * 100 / bands.length).toFixed(2)}% ${((j + 1) * 100 / bands.length).toFixed(2)}%`).join(',')}),var(--cellbase,var(--paper))"` : '';
+      const bg = bands.some(b => b.type)
+        ? ` style="background:linear-gradient(90deg,${bands.map((b, j) => `${css(b)} ${(j * 100 / bands.length).toFixed(2)}% ${((j + 1) * 100 / bands.length).toFixed(2)}%`).join(',')}),var(--cellbase,var(--paper))"` : '';
       const chip = e => `<span class="chip${sizeOf(e) !== 2 ? ' s' + sizeOf(e) : ''}"${e.dayCount > 1 ? ` title="${esc(dayTitle(e))}"` : ''}><b style="background:${evColor(e)}"></b><span>${esc(e.title)}</span></span>`;
-      // the first three by position (top, then middle, then bottom), each group in its place in the box
-      const firstThree = [...list].sort((a, b) => POSITIONS.indexOf(posOf(a)) - POSITIONS.indexOf(posOf(b))).slice(0, 3);
-      const more = list.length > 3 ? `<span class="more">+${list.length - 3} more</span>` : '';
-      const grp = p => firstThree.filter(e => posOf(e) === p).map(chip).join('');
-      const lastP = [...POSITIONS].reverse().find(p => firstThree.some(e => posOf(e) === p)) || 'top';
-      const shown = POSITIONS.map(p => { const html = grp(p) + (p === lastP ? more : ''); return !html ? '' : p === 'top' ? html : `<span class="${p === 'middle' ? 'cpm' : 'cpb'}">${html}</span>`; }).join('');
+      // each group in its place in the box
+      const more = p => box.more?.group === p ? `<span class="more">+${box.more.count} more</span>` : '';
+      const shown = POSITIONS.map(p => { const html = box.groups[p].map(chip).join('') + more(p); return !html ? '' : p === 'top' ? html : `<span class="${p === 'middle' ? 'cpm' : 'cpb'}">${html}</span>`; }).join('');
       const label = `${WEEKDAYS[wd]}, ${MONTHS[m]} ${d}${h ? ', ' + h.name : ''}${list.length ? `, ${list.length} event${list.length > 1 ? 's' : ''}` : ''}${conf ? `, ${conf} on a holiday` : ''}`;
       cells += `<button class="${cls.join(' ')}" data-date="${k}" aria-label="${esc(label)}"${bg}><span class="n">${d}</span>${shown}${h ? `<span class="hname">${esc(h.name)}</span>` : ''}</button>`;
     }
@@ -2043,16 +2063,8 @@ function buildPDF(o, view) {
   const hourLbl = hr => hr % 12 === 0 ? (hr % 24 === 0 ? '12am' : '12pm') : (hr % 12) + (hr % 24 < 12 ? 'am' : 'pm');
 
   function drawCell(cx, cy, cw, ch, k, d, wd, c) {
-    const hh = hol.get(k), we = wd === 0 || wd === 6; let list = ev[k] || [];
-    let bands = [...(hh ? [hh.observed ? OBS : HOL] : []), ...(o.typeShade ? shadedTypes(list).map(t => mixWhite(t.color, S.prefs.typeStr / 100)) : [])].slice(0, 4);
-    if (!bands.length && S.prefs.weekend && we) bands = [WE];
-    if (BG && bands.length) doc.setGState(new doc.GState({ opacity: .72 })); // shading lets the background show through
-    bands.forEach((b, j) => { F(b); doc.rect(cx + cw * j / bands.length, cy, cw / bands.length + (j < bands.length - 1 ? .2 : 0), ch, 'F'); });
-    if (BG && bands.length) doc.setGState(new doc.GState({ opacity: 1 }));
-    D(LINE); doc.rect(cx, cy, cw, ch, 'S');
-    const pd = c.pd;
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(c.numSz); T(hh ? HINK : we ? MUT : INK);
-    doc.text(String(d), cx + pd, cy + pd + c.numSz * .8);
+    const hh = hol.get(k), list = ev[k] || [], pd = c.pd;
+    // the holiday name sits at the foot of the box; the events share the room above it
     let bottom = cy + ch - pd, hLines = [];
     const hSz = Math.max(3.8, c.evSz * .92);
     let hSzFit = hSz;
@@ -2062,30 +2074,32 @@ function buildPDF(o, view) {
       if (longest > (cw - 2 * pd) * .94) { hSzFit = Math.max(3, hSz * (cw - 2 * pd) * .92 / longest); doc.setFontSize(hSzFit); }
       hLines = doc.splitTextToSize(pdfText(hh.name), cw - 2 * pd).slice(0, 3); bottom -= hLines.length * hSzFit * 1.1;
     }
+    // each event has its own text size, so lines are fitted by height: a line of size z takes 1.2z
+    const top = cy + pd + c.numSz, room = c.showEv ? bottom - top + c.evSz * .01 : 0, moreH = c.evSz * 1.2;
+    const box = dayBox({ weekday: wd, holiday: hh, events: list, typeShade: o.typeShade, room, heightOf: e => c.evSz * sizeK(e) * 1.2, moreHeight: moreH });
+    const bands = box.shadeWeekend ? [WE] : box.bands.map(b => b.type ? mixWhite(b.type.color, S.prefs.typeStr / 100) : b.holiday === 'observed' ? OBS : HOL);
+    if (BG && bands.length) doc.setGState(new doc.GState({ opacity: .72 })); // shading lets the background show through
+    bands.forEach((b, j) => { F(b); doc.rect(cx + cw * j / bands.length, cy, cw / bands.length + (j < bands.length - 1 ? .2 : 0), ch, 'F'); });
+    if (BG && bands.length) doc.setGState(new doc.GState({ opacity: 1 }));
+    D(LINE); doc.rect(cx, cy, cw, ch, 'S');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(c.numSz); T(hh ? HINK : wd === 0 || wd === 6 ? MUT : INK); // print greys weekend dates even with weekend shading off
+    doc.text(String(d), cx + pd, cy + pd + c.numSz * .8);
     if (c.showEv && list.length) {
-      list = [...list].sort((a, b) => POSITIONS.indexOf(posOf(a)) - POSITIONS.indexOf(posOf(b)));
       doc.setFont('helvetica', 'normal'); doc.setFontSize(c.evSz);
-      // each event has its own text size, so lines are fitted by height: a line of size z takes 1.2z
-      const top = cy + pd + c.numSz, room = bottom - top + c.evSz * .01, moreH = c.evSz * 1.2;
-      const sz = list.map(e => c.evSz * sizeK(e)), lh = sz.map(z => z * 1.2);
-      let n = 0, used = 0;
-      while (n < list.length && used + lh[n] <= room) { used += lh[n]; n++; }
-      if (n < list.length) { while (n > 0 && used + moreH > room) { n--; used -= lh[n]; } }
       // spare room in the box goes to long titles (up to 3 lines each) instead of cutting them off
-      let spare = room - used - (n < list.length ? moreH : 0);
+      let spare = box.spare;
       const blocks = { top: [], middle: [], bottom: [] };
-      for (let j = 0; j < n; j++) {
-        const e = list[j], z = sz[j], textW = cw - 2 * pd - z;
+      for (const e of box.shown) {
+        const z = c.evSz * sizeK(e), lh = z * 1.2, textW = cw - 2 * pd - z;
         doc.setFontSize(z); doc.setFont('helvetica', sizeOf(e) === 1 ? 'bold' : 'normal');
         const txt = pdfText((c.times && !e.allDay && e.start && !e.dayIdx ? fmtTime(e.start) + ' ' : '') + e.title);
         let lines = doc.splitTextToSize(txt, textW);
-        const per = Math.max(1, Math.min(3, 1 + Math.floor(spare / lh[j])));
+        const per = Math.max(1, Math.min(3, 1 + Math.floor(spare / lh)));
         if (lines.length > per) lines = [...lines.slice(0, per - 1), fit(lines.slice(per - 1).join(' '), textW)];
-        spare -= (lines.length - 1) * lh[j];
-        blocks[posOf(e)].push({ e, z, lines, h: lines.length * lh[j], lh: lh[j] });
+        spare -= (lines.length - 1) * lh;
+        blocks[posOf(e)].push({ e, z, lines, h: lines.length * lh, lh });
       }
-      // "+N more" follows the group of the first event left out
-      if (list.length > n && room >= moreH) blocks[posOf(list[n])].push({ more: `+${list.length - n} more`, z: c.evSz, h: moreH, lh: moreH });
+      if (box.more) blocks[box.more.group].push({ more: `+${box.more.count} more`, z: c.evSz, h: moreH, lh: moreH });
       const hOf = b => b.reduce((a, x) => a + x.h, 0), hT = hOf(blocks.top), hM = hOf(blocks.middle), hB = hOf(blocks.bottom);
       const draw = (items, ty) => { for (const it of items) {
         if (it.more) { doc.setFont('helvetica', 'normal'); doc.setFontSize(it.z); T(MUT); doc.text(it.more, cx + pd, ty + it.z * .95); ty += it.h; continue; }
@@ -3632,7 +3646,7 @@ $('#olExport').addEventListener('change', updateOutlookExport);
 $('#olExpGo').onclick = runOutlookExport;
 
 window.addEventListener('hashchange', route);
-window.__planner = { S, pRange, pLabel, pYearOf, pHolidays, buildPDF, render, planPages, readExport, writeExport, updateExportUI, holidays, expandAll, eventsOn, yearConflicts, buildICS: (l, h) => buildICS(l, h), parseICS };
+window.__planner = { S, dayBox, pRange, pLabel, pYearOf, pHolidays, buildPDF, render, planPages, readExport, writeExport, updateExportUI, holidays, expandAll, eventsOn, yearConflicts, buildICS: (l, h) => buildICS(l, h), parseICS };
 initStore().then(() => { syncSettingsUI(); applyPrefs(); });
 syncSettingsUI(); applyPrefs(); route();
 })();
