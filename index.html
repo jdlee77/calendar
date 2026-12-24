@@ -128,6 +128,9 @@ button{cursor:pointer}
 .cell.hol{background:var(--hol-bg)}
 .cell.obs{background:var(--obs-bg)}
 button.cell:hover{box-shadow:inset 0 0 0 2px var(--accent);z-index:1}
+.cell.sel{background:color-mix(in oklab,var(--accent) 22%,var(--paper))!important;box-shadow:inset 0 0 0 1px var(--accent)}
+.year.dragging,.year.dragging *{cursor:copy;user-select:none}
+.dragtip{position:fixed;z-index:60;pointer-events:none;background:var(--ink);color:var(--paper);border-radius:6px;padding:4px 8px;font-size:12px;font-weight:600}
 .cell .n{font-weight:700;font-size:11.5px;line-height:1;font-variant-numeric:tabular-nums}
 .cell.we .n{color:var(--muted)}
 .cell.today .n{background:var(--accent);color:var(--accent-ink);border-radius:3px;padding:2px 3px;margin:-2px 0 0 -2px;align-self:flex-start}
@@ -700,8 +703,7 @@ const pYearOf = k => +k.slice(5, 7) - 1 >= ys() ? +k.slice(0, 4) : +k.slice(0, 4
 const pIndex = k => (+k.slice(5, 7) - 1 - ys() + 12) % 12;
 // "2026", or "2026–27" for a split year ("2099–2100" across a century); sep '-' for file names
 const pLabel = (y = S.year, sep = '–') => !ys() ? String(y) : `${y}${sep}${(y + 1) % 100 ? String((y + 1) % 100).padStart(2, '0') : y + 1}`;
-// opens on the planner year that holds the date three months from now (with January: next year from October)
-const startYear = () => { const t = new Date(); return pYearOf(fmt(new Date(t.getFullYear(), t.getMonth() + 3, 1))); };
+const startYear = () => pYearOf(fmt(new Date())); // opens on the planner year that holds today
 // holidays shown in planner year y: from both calendar years it touches
 function pHolidays(y = S.year) {
   if (!ys()) return holidays(y);
@@ -1979,7 +1981,56 @@ $('#editTypes').onclick = () => { syncSettingsUI(); open('settings'); $('#typesH
 $('#sPresets').innerHTML = HOL_PRESETS.map((c, i) => `<label style="--c:${c}"><input type="radio" name="hp" value="${c}" aria-label="Preset shade ${i + 1}"><i></i></label>`).join('');
 buildHours();
 
-$('#yearGrid').addEventListener('click', e => { const b = e.target.closest('button.cell'); if (b) go('day-' + b.dataset.date); });
+$('#yearGrid').addEventListener('click', e => {
+  if (drag.justDragged) { drag.justDragged = false; return; }
+  const b = e.target.closest('button.cell'); if (!b) return;
+  if (e.shiftKey && drag.anchor && drag.anchor !== b.dataset.date) return newSpan(drag.anchor, b.dataset.date);
+  drag.anchor = b.dataset.date; go('day-' + b.dataset.date);
+});
+/* drag across days (mouse or pen) to start a new multi-day event; Shift+click does the same from the last day opened */
+const drag = { from: null, to: null, justDragged: false, anchor: null, tip: null };
+function newSpan(a, b) {
+  const [first, last] = a <= b ? [a, b] : [b, a], n = daysBetween(first, last) + 1;
+  if (n > MAX_SPAN) { alert(`An event can span at most ${MAX_SPAN} days.`); return; }
+  S.day = first; fillForm(null);
+  $('#fAllDay').checked = true; $('#fLast').value = last; updateFormUI();
+  go('day-' + first);
+  setTimeout(() => $('#fTitle').focus(), 0);
+}
+function paintDrag() {
+  const [a, b] = drag.from <= drag.to ? [drag.from, drag.to] : [drag.to, drag.from];
+  $$('#yearGrid button.cell').forEach(c => c.classList.toggle('sel', c.dataset.date >= a && c.dataset.date <= b));
+}
+function endDrag() {
+  $$('#yearGrid .cell.sel').forEach(c => c.classList.toggle('sel', false));
+  $('#yearGrid').classList.toggle('dragging', false);
+  if (drag.tip) { drag.tip.hidden = true; }
+  drag.from = drag.to = null;
+}
+$('#yearGrid').addEventListener('pointerdown', e => {
+  const b = e.target.closest('button.cell');
+  drag.justDragged = false;
+  if (!b || e.button !== 0 || e.pointerType === 'touch') return;
+  drag.from = drag.to = b.dataset.date;
+});
+addEventListener('pointermove', e => {
+  if (!drag.from) return;
+  const c = document.elementFromPoint(e.clientX, e.clientY)?.closest('#yearGrid button.cell');
+  if (c && c.dataset.date !== drag.to) {
+    drag.to = c.dataset.date;
+    $('#yearGrid').classList.toggle('dragging', drag.to !== drag.from); paintDrag();
+    if (!drag.tip) { drag.tip = document.createElement('div'); drag.tip.className = 'dragtip'; document.body.append(drag.tip); }
+    drag.tip.hidden = drag.to === drag.from;
+    drag.tip.textContent = `New event · ${plural(Math.abs(daysBetween(drag.from, drag.to)) + 1, 'day')}`;
+  }
+  if (drag.tip && !drag.tip.hidden) { drag.tip.style.left = e.clientX + 14 + 'px'; drag.tip.style.top = e.clientY + 14 + 'px'; }
+});
+addEventListener('pointerup', () => {
+  if (!drag.from) return;
+  const { from, to } = drag; endDrag();
+  if (from !== to) { drag.justDragged = true; newSpan(from, to); } // swallows the click that follows the release
+});
+addEventListener('keydown', e => { if (e.key === 'Escape' && drag.from) endDrag(); });
 $('#prevY').onclick = () => go(viewHash(S.year - 1));
 $('#nextY').onclick = () => go(viewHash(S.year + 1));
 $('#todayBtn').onclick = () => go('day-' + fmt(new Date()));
