@@ -781,7 +781,8 @@ function normalizePrefs(p) {
   delete out.holSet;
   return out;
 }
-const DEFAULT_PREFS = { bg: { kind: 'none', color: '#dbe7f3', fade: 70, credit: null }, hol: makeHol('OR'), holColor: '#3a78b8', holStr: 30, weekend: true, weekStart: 0, weekNums: false, ccTitle: "Commander's View", mapOn: false, displayTz: '', types: DEFAULT_TYPES, typeShade: true, typeStr: 30 };
+const BG_FADE = 70, BG_FADE_MAX = 95; // the calendar background's fade: default and most, in %
+const DEFAULT_PREFS = { bg: { kind: 'none', color: '#dbe7f3', fade: BG_FADE, credit: null }, hol: makeHol('OR'), holColor: '#3a78b8', holStr: 30, weekend: true, weekStart: 0, weekNums: false, ccTitle: "Commander's View", mapOn: false, displayTz: '', types: DEFAULT_TYPES, typeShade: true, typeStr: 30 };
 // an event's type; older events saved before types existed are matched by their color
 const typeOf = e => S.prefs.types.find(t => t.id === e.type) || (e.type ? null : S.prefs.types.find(t => t.color === e.color)) || null;
 const evColor = e => typeOf(e)?.color || e.color || '#5a6878';
@@ -1596,25 +1597,36 @@ function bgImgEl(src) {
   return im;
 }
 const creditText = c => c ? `Background: ${c.title}${c.artist ? ' by ' + c.artist : ''}${c.license ? ' (' + c.license + ')' : ''}${c.source ? ', ' + c.source : ''}` : '';
+/* The calendar background look, worked out once for the screen and the PDF:
+     bgLook() → null | { kind: 'color', color, fade } | { kind: 'image', src, w, h, at, fade, credit }
+   fade (0–BG_FADE_MAX %, as a fraction) is how much of the paper color washes over it: the screen's paper (dark in dark
+   mode), white on paper. Either way a color ends up as washed(rgb, fade, paper). Every searched picture is credited, on
+   screen and in print, whether or not its licence asks; an uploaded one has no credit. */
+const washed = (rgb, fade, paper = [255, 255, 255]) => rgb.map((v, i) => Math.round(v + (paper[i] - v) * fade));
+function bgLook() {
+  const b = S.prefs.bg || {}; if (!bgSet()) return null;
+  const fade = Math.min(BG_FADE_MAX, Math.max(0, b.fade ?? BG_FADE)) / 100;
+  return b.kind === 'color' ? { kind: 'color', color: b.color, fade } : { kind: 'image', src: bgImg.src, w: bgImg.w, h: bgImg.h, at: bgImg.at, fade, credit: b.credit || null };
+}
 let bgApplied = '';
 function applyBg() {
-  const b = S.prefs.bg || {}, el = $('#yearView'), on = bgSet();
-  const wash = `color-mix(in srgb, var(--paper) ${b.fade ?? 70}%, transparent)`;
-  const css = !on ? '' : b.kind === 'color' ? `linear-gradient(${wash},${wash}), ${b.color}` : `linear-gradient(${wash},${wash}), url("${bgImg.src}") center / cover no-repeat`;
+  const L = bgLook(), el = $('#yearView');
+  const wash = L && `color-mix(in srgb, var(--paper) ${Math.round(L.fade * 100)}%, transparent)`;
+  const css = !L ? '' : L.kind === 'color' ? `linear-gradient(${wash},${wash}), ${L.color}` : `linear-gradient(${wash},${wash}), url("${L.src}") center / cover no-repeat`;
   if (css !== bgApplied) { el.style.background = css; bgApplied = css; } // the picture is big: only touch the style when it changes
-  el.classList.toggle('hasbg', on);
-  const cv = $('#bgCreditView'), c = on && b.kind === 'image' ? b.credit : null;
+  el.classList.toggle('hasbg', !!L);
+  const cv = $('#bgCreditView'), c = L?.credit;
   cv.hidden = !c; cv.replaceChildren();
   if (c) { cv.append('Background: '); const a = document.createElement(c.url ? 'a' : 'span'); a.textContent = c.title; if (c.url) { a.href = c.url; a.target = '_blank'; a.rel = 'noopener'; } cv.append(a, `${c.artist ? ' by ' + c.artist : ''}${c.license ? ', ' + c.license : ''}${c.source ? ', ' + c.source : ''}`); }
-  $('#xBgRow').hidden = !on;
+  $('#xBgRow').hidden = !L;
 }
 // what the PDF needs: color as RGB, or the picture (grey for black-and-white prints) with its size and credit line
 const grayCache = new Map();
 function bgForPrint(gray) {
-  const b = S.prefs.bg || {}; if (!bgSet()) return null;
-  const fade = Math.min(.95, Math.max(0, (b.fade ?? 70) / 100));
-  if (b.kind === 'color') { let rgb = hexRgb(b.color); if (gray) { const l = Math.round(.299 * rgb[0] + .587 * rgb[1] + .114 * rgb[2]); rgb = [l, l, l]; } return { kind: 'color', rgb, fade }; }
-  let src = bgImg.src;
+  const L = bgLook(); if (!L) return null;
+  const fade = L.fade;
+  if (L.kind === 'color') { let rgb = hexRgb(L.color); if (gray) { const l = Math.round(.299 * rgb[0] + .587 * rgb[1] + .114 * rgb[2]); rgb = [l, l, l]; } return { kind: 'color', rgb, fade }; }
+  let src = L.src;
   if (gray) {
     if (!grayCache.has(src)) {
       const im = bgImgEl(src); if (!im.complete || !im.naturalWidth) return null;
@@ -1623,8 +1635,7 @@ function bgForPrint(gray) {
     }
     src = grayCache.get(src);
   }
-  const c = b.credit;
-  return { kind: 'image', src, w: bgImg.w, h: bgImg.h, fade, alias: 'bg' + (gray ? 'g' : '') + bgImg.at, credit: c && c.needs !== false ? creditText(c) : '' };
+  return { kind: 'image', src, w: L.w, h: L.h, fade, alias: 'bg' + (gray ? 'g' : '') + L.at, credit: L.credit ? creditText(L.credit) : '' };
 }
 // shrink a picture to at most `max` pixels on its longest side and store it as a JPEG
 async function storeBgImage(blob, credit) {
@@ -1644,7 +1655,7 @@ function syncBgUI() {
   const b = S.prefs.bg || {}, kind = b.kind === 'image' && !bgImg?.src ? 'image' : b.kind || 'none';
   setRadio('bgKind', kind);
   $('#bgColorBox').hidden = kind !== 'color'; $('#bgPicBox').hidden = kind !== 'image'; $('#bgFadeRow').hidden = kind === 'none';
-  $('#sBgColor').value = b.color || '#dbe7f3'; $('#sBgFade').value = b.fade ?? 70; $('#sBgFadeVal').textContent = (b.fade ?? 70) + '%';
+  $('#sBgColor').value = b.color || '#dbe7f3'; $('#sBgFade').value = b.fade ?? BG_FADE; $('#sBgFadeVal').textContent = (b.fade ?? BG_FADE) + '%';
   if (!$('#bgSwatches').children.length) $('#bgSwatches').innerHTML = BG_SWATCHES.map(c => `<button type="button" style="--c:${c}" data-c="${c}" aria-label="Use ${c}"></button>`).join('');
   $('#bgNow').hidden = !bgImg?.src;
   if (bgImg?.src) { $('#bgThumb').src = bgImg.src; $('#bgCredit').textContent = b.credit ? creditText(b.credit) : 'Your picture.'; }
@@ -2179,7 +2190,7 @@ function buildPDF(o, view) {
     bands.forEach((b, j) => { F(b); doc.rect(cx + cw * j / bands.length, cy, cw / bands.length + (j < bands.length - 1 ? .2 : 0), ch, 'F'); });
     if (BG && bands.length) doc.setGState(new doc.GState({ opacity: 1 }));
     D(LINE); doc.rect(cx, cy, cw, ch, 'S');
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(c.numSz); T(hh ? HINK : wd === 0 || wd === 6 ? MUT : INK); // print greys weekend dates even with weekend shading off
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(c.numSz); T(hh ? HINK : box.weekend ? MUT : INK); // weekend dates are grey only when weekends are shaded, as on screen
     doc.text(String(d), cx + pd, cy + pd + c.numSz * .8);
     if (c.showEv && list.length) {
       doc.setFont('helvetica', 'normal'); doc.setFontSize(c.evSz);
@@ -2242,7 +2253,7 @@ function buildPDF(o, view) {
   const BG = o.bg !== false ? bgForPrint(o.gray) : null;
   function paintBg() {
     if (!BG) return;
-    if (BG.kind === 'color') { F(BG.rgb.map(v => Math.round(v + (255 - v) * BG.fade))); doc.rect(0, 0, w, h, 'F'); }
+    if (BG.kind === 'color') { F(washed(BG.rgb, BG.fade)); doc.rect(0, 0, w, h, 'F'); }
     else {
       const k = Math.max(w / BG.w, h / BG.h), iw = BG.w * k, ih = BG.h * k;
       doc.addImage(BG.src, 'JPEG', (w - iw) / 2, (h - ih) / 2, iw, ih, BG.alias, 'FAST');
@@ -3683,7 +3694,7 @@ $('#olExport').addEventListener('change', updateOutlookExport);
 $('#olExpGo').onclick = runOutlookExport;
 
 window.addEventListener('hashchange', route);
-window.__planner = { S, Store, dayBox, pRange, pLabel, pYearOf, pHolidays, buildPDF, render, planPages, readExport, writeExport, updateExportUI, holidays, expandAll, eventsOn, yearConflicts, buildICS: (l, h) => buildICS(l, h), parseICS };
+window.__planner = { S, Store, bgLook, washed, dayBox, pRange, pLabel, pYearOf, pHolidays, buildPDF, render, planPages, readExport, writeExport, updateExportUI, holidays, expandAll, eventsOn, yearConflicts, buildICS: (l, h) => buildICS(l, h), parseICS };
 initStore().then(() => { syncSettingsUI(); applyPrefs(); });
 syncSettingsUI(); applyPrefs(); route();
 })();
