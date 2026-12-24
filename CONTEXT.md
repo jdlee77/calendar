@@ -36,6 +36,14 @@ _Avoid_: Week of year, KW, calendar week
 : Something on the calendar with a title, a type, notes, and a span. Either all day or timed.
 _Avoid_: appointment, entry, item
 
+**Descriptive fields**
+: What an event says and how it looks: title, notes, location, type, color, text size, position, and for a yearly date its kind and since-year. They travel through the form, spreadsheets, .ics files, yearly-date lines and backups, and any of them can differ on one date of a repeating event. One field table in the code owns them: their defaults, the spellings accepted on import, the column or property each format uses, and their length limits.
+_Avoid_: attributes, metadata, display fields
+
+**Scheduling fields**
+: When an event happens: date, span, start and end, all day, repeat rule, time zone, and one-date changes. They are handled by the date and repeat logic, not the descriptive field table.
+_Avoid_: timing, schedule data
+
 **Span**
 : The run of days an event covers, from its **first day** to its **last day**, inclusive. Most events have a span of one day; the longest allowed is 366 days.
 _Avoid_: range, duration (for the day count)
