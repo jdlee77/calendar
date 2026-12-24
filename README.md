@@ -24,6 +24,7 @@ No sign-up and no server. Everything you add stays in your own browser.
   - **Where you see them:** events that land on a holiday are flagged on the year view and in the day view. A banner lists them all, with one-click "move to the workday before or after" and "keep it" buttons.
   - **Repeating events:** each series can keep holiday dates and warn you, skip them, or move them to the workday before or after.
   - **Moving one date:** any single event, or one date of a series, can be moved on its own.
+- **Text size per event.** Give any event a text size from 1 (largest, bold) to 3 (smallest), in the event form or a Text Size column in an imported spreadsheet. It changes how big the title prints in the day boxes of PDF year and month pages and shows on the year view, so the things that matter stand out on a wall print. Blank means 2, normal.
 - **Week numbers.** Turn on week numbers in Settings to show them beside each week on the year view, in the day view, and in PDFs. Weeks that start on Monday use ISO 8601 numbering. Weeks that start on Sunday count the week with January 1 as week 1.
 - **Time zones.** Each event has its own time zone, which defaults to your computer's. Times are shown converted to your time zone (or one you choose in Settings), so a 12 pm New York call shows as 9 am in Los Angeles.
 - **Event types.** Name your own types (Team meeting, Client meeting, Deadline, and so on) and pick a color for each. Optionally shade days on the year view by type. Days with several types split into bands.
