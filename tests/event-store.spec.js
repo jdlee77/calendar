@@ -108,3 +108,115 @@ test('the event form saves and deletes an event', async ({ page }) => {
   expect(await saved(page)).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test('a merge restore can be undone', async ({ page }, testInfo) => {
+  const errors = await open(page);
+  await seed(page, [{ id: 'a', date: '2027-01-05', title: 'Already here' }]);
+  await tab(page, 'backup');
+  await page.setInputFiles('#rsFile', tmp(testInfo, 'b.json', backup([{ id: 'n', date: '2027-02-02', title: 'New one' }, { id: 'm', date: '2027-02-03', title: 'New two' }])));
+  await page.check('input[name=rsMode][value=merge]');
+  await page.click('#rsGo');
+  await expect(page.locator('#rsUndo')).toHaveText('Undo restore: remove the 2 events added from b.json');
+  await page.click('#rsUndo'); await page.click('#rsUndo');
+  await expect(page.locator('#rsMsg')).toHaveText('Removed 2 events added from b.json.');
+  expect(await saved(page)).toEqual(['Already here']);
+  await expect(page.locator('#rsUndoWrap')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('a replace restore can be undone, bringing back events and settings, even after a reload', async ({ page }, testInfo) => {
+  const errors = await open(page);
+  await seed(page, [{ id: 'a', date: '2027-01-05', title: 'Old one' }, { id: 'b', date: '2027-01-06', title: 'Old two' }]);
+  await page.evaluate(() => { window.__planner.S.prefs.ccTitle = 'My View'; });
+  await tab(page, 'backup');
+  await page.setInputFiles('#rsFile', tmp(testInfo, 'b.json', backup([{ id: 'n', date: '2027-02-02', title: 'From backup' }], { ccTitle: 'Ops Room' })));
+  await page.click('#rsGo'); await page.click('#rsGo');
+  await expect(page.locator('#rsMsg')).toHaveText('Restored 1 event and all settings from b.json.');
+  await page.reload(); await page.waitForFunction(() => window.__planner);
+  await tab(page, 'backup');
+  await expect(page.locator('#rsUndo')).toHaveText('Undo restore: bring back the calendar and settings from before b.json');
+  await page.click('#rsUndo'); await page.click('#rsUndo');
+  await expect(page.locator('#rsMsg')).toHaveText('Brought back the calendar and settings from before the restore.');
+  expect(await saved(page)).toEqual(['Old one', 'Old two']);
+  expect(await page.evaluate(() => window.__planner.S.prefs.ccTitle)).toBe('My View');
+  expect(await page.evaluate(() => localStorage.getItem('yearplanner.beforeRestore'))).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test('a replace restore says so when the browser has no room to keep a copy for undo', async ({ page }, testInfo) => {
+  const errors = await open(page);
+  await seed(page, [{ id: 'a', date: '2027-01-05', title: 'Old one' }]);
+  await page.evaluate(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) { if (k === 'yearplanner.beforeRestore') throw new DOMException('full', 'QuotaExceededError'); return set.call(this, k, v); };
+  });
+  await tab(page, 'backup');
+  await page.setInputFiles('#rsFile', tmp(testInfo, 'b.json', backup([{ id: 'n', date: '2027-02-02', title: 'From backup' }])));
+  await page.click('#rsGo'); await page.click('#rsGo');
+  await expect(page.locator('#rsMsg')).toHaveText('Restored 1 event and all settings from b.json. This can’t be undone: the browser has no room to keep a copy of the calendar from before.');
+  expect(await saved(page)).toEqual(['From backup']);
+  await expect(page.locator('#rsUndoWrap')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+// A fake account: records what reaches it, and can fail on cue.
+async function fakeAccount(page, failWith = {}) {
+  await page.evaluate(fail => {
+    window.__account = { set: [], remove: [], tries: {} };
+    const maybeFail = key => {
+      const f = fail[key]; if (!f) return;
+      const n = (window.__account.tries[key] = (window.__account.tries[key] || 0) + 1);
+      if (n <= (f.times ?? Infinity)) { const err = new Error(f.code || 'failed'); err.code = f.code; throw err; }
+    };
+    window.__planner.Store.useSync({
+      set: async e => { maybeFail(e.title); window.__account.set.push(e.title); },
+      remove: async id => { window.__account.remove.push(id); },
+    });
+  }, failWith);
+}
+const account = page => page.evaluate(() => ({ set: window.__account.set.slice().sort(), removed: window.__account.remove.length }));
+
+test('imports, undo and the event form reach the account', async ({ page }, testInfo) => {
+  const errors = await open(page);
+  await fakeAccount(page);
+  const progress = [];
+  await page.exposeFunction('__progress', t => progress.push(t));
+  await page.evaluate(() => new MutationObserver(() => window.__progress(document.querySelector('#olMsg').textContent)).observe(document.querySelector('#olMsg'), { childList: true, characterData: true, subtree: true }));
+  await importCSV(page, tmp(testInfo, 'a.csv', CSV));
+  expect(await account(page)).toEqual({ set: ['Alpha', 'Bravo'], removed: 0 });
+  expect(progress).toContain('Saving to your account… 2 of 2');
+  await page.click('#olUndo'); await page.click('#olUndo');
+  await expect(page.locator('#olMsg')).toHaveText('Removed 2 imported events.');
+  expect(await account(page)).toEqual({ set: ['Alpha', 'Bravo'], removed: 2 });
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { location.hash = '#day-2027-03-03'; });
+  await page.fill('#fTitle', 'Dentist'); await page.click('#saveBtn');
+  await expect.poll(() => account(page)).toEqual({ set: ['Alpha', 'Bravo', 'Dentist'], removed: 2 });
+  expect(errors).toEqual([]);
+});
+
+test('a busy account is retried, a failed save is reported, and a full account is reported for yearly dates too', async ({ page }, testInfo) => {
+  const errors = await open(page);
+  // busy once: retried, then fine
+  await fakeAccount(page, { Alpha: { code: 'unavailable', times: 1 } });
+  await importCSV(page, tmp(testInfo, 'a.csv', CSV));
+  await expect(page.locator('#olMsg')).toHaveText('Imported 2 events from a.csv.');
+  expect(await account(page)).toEqual({ set: ['Alpha', 'Bravo'], removed: 0 });
+  // one fails for good: reported in red, and still in this browser
+  await page.evaluate(() => { for (const id of Object.keys(window.__planner.S.events)) delete window.__planner.S.events[id]; });
+  await fakeAccount(page, { Bravo: { code: 'denied' } });
+  await tab(page, 'import');
+  await page.setInputFiles('#olFile', tmp(testInfo, 'b.csv', CSV));
+  await expect(page.locator('#olGo')).toBeVisible();
+  await page.click('#olGo');
+  await expect(page.locator('#olMsg')).toHaveText('1 change couldn’t be saved to your account. Everything is saved in this browser; try again to retry.');
+  await expect(page.locator('#olMsg')).toHaveClass(/err/);
+  expect(await saved(page)).toEqual(['Alpha', 'Bravo']);
+  // a full account, from the yearly-dates import (which used to ignore it)
+  await fakeAccount(page, { 'Ann Lee’s birthday': { code: 'quota_exceeded' } });
+  await tab(page, 'bdays');
+  await page.fill('#bdText', 'Ann Lee, 5/5/1990');
+  await page.click('#bdGo');
+  await expect(page.locator('#bdMsg')).toHaveText('Your account’s calendar storage is full, so some changes weren’t saved to it. Everything is saved in this browser.');
+  expect(errors).toEqual([]);
+});
