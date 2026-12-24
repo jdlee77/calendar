@@ -546,7 +546,7 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
         <input type="file" id="olFile" accept=".ics,.ical,.ifb,.csv,text/calendar,text/csv">
         <b>Choose an .ics or .csv file</b><span id="olDropHint">or drop it here</span>
       </label>
-      <p class="note" style="margin:0">Making your own spreadsheet? <button type="button" class="linkbtn" id="olTemplate">Download a .csv template</button> with the columns this reads and example rows to replace. Text Size is 1 (largest) to 3 (smallest); Position is Top, Middle or Bottom of the day box. Dates can be month/day/year or year-month-day. For an all-day event, End Date is the day after its last day. An optional Text Size column takes 1 (largest), 2 (normal) or 3 (smallest).</p>
+      <p class="note" style="margin:0">Making your own spreadsheet? <button type="button" class="linkbtn" id="olTemplate">Download a .csv template</button> with the columns this reads and example rows to replace. <span class="lookhelp"></span> Dates can be month/day/year or year-month-day. For an all-day event, End Date is the day after its last day. An optional Text Size column takes 1 (largest), 2 (normal) or 3 (smallest).</p>
       <div id="olPreview" class="olsec" hidden>
         <div class="summary" id="olSummary"></div>
         <div class="field"><span class="lbl">Which events</span>
@@ -598,7 +598,7 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
         <input type="file" id="bdFile" accept=".csv,.txt,text/csv,text/plain">
         <b>Or choose a .csv file</b><span id="bdDropHint">with Name and Date columns (and Type), or a contacts export from Google or Outlook</span>
       </label>
-      <p class="note" style="margin:0"><button type="button" class="linkbtn" id="bdTemplate">Download a .csv template</button>. Types: Birthday, Anniversary, Memorial or Other. Text Size: 1 (largest) to 3 (smallest). Position: Top, Middle or Bottom of the day box. Leave either blank for the usual look. Dates can be month/day/year, year-month-day, or written out like April 12, 1986.</p>
+      <p class="note" style="margin:0"><button type="button" class="linkbtn" id="bdTemplate">Download a .csv template</button>. Types: Birthday, Anniversary, Memorial or Other. <span class="lookhelp"></span> Dates can be month/day/year, year-month-day, or written out like April 12, 1986.</p>
       <div class="summary" id="bdSummary" hidden></div>
       <div style="overflow-x:auto"><table class="cctable" id="bdTable" hidden><thead><tr><th>Shows as</th><th>Type</th><th>Date</th><th>Today</th><th>Next</th></tr></thead><tbody></tbody></table></div>
       <button class="btn primary" id="bdGo" style="align-self:flex-start" disabled>Add dates</button>
@@ -924,7 +924,20 @@ function seriesDates(e, fromKey, toKey) {
   }
   return out;
 }
-const OCC_FIELDS = ['title', 'notes', 'type', 'color', 'location', 'size', 'pos'];
+/* ---------- Event record: the descriptive fields ----------
+   What an event says and how it looks (CONTEXT.md › Descriptive fields). This module is the one place that knows them:
+   their limits, how each is read from the form, a spreadsheet, an .ics file, a yearly-date line or a backup, and how
+   each is written back out. Code outside it uses only:
+     cleanFields(raw[, {exception}])  any raw record → the same record with its descriptive fields cleaned (others kept)
+     OCC_FIELDS                        the fields one date of a repeating event can change
+     resetValue(key)                   what a one-date change stores to undo a series' value ("back to normal")
+     fillLookForm(e) / readLookForm()  the event form's look controls
+     lookColumns(header) → row → look  reading look columns from a spreadsheet; lookHeader(), writeLook(e, 'csv')
+     readLookProp(name, value)         reading an .ics property; writeLook(e, 'ics') → lines
+     readLookWord(word)                reading a word on a yearly-date line; writeLook(e, 'words') → words
+     lookCells(examples), lookHelp()   template columns and help text
+   Adding a field: one entry in FIELDS, plus its control in the event form. Scheduling fields (dates, times, repeats,
+   time zones) are not here. */
 // Text size of an event on the calendar: 1 largest, 2 normal (stored as no value), 3 smallest
 const TEXT_SIZES = { 1: 1.35, 2: 1, 3: .75 };
 const sizeOf = e => (e.size === 1 || e.size === 3) ? e.size : 2;
@@ -936,10 +949,63 @@ const POSITIONS = ['top', 'middle', 'bottom'];
 const posOf = e => e.pos === 'middle' || e.pos === 'bottom' ? e.pos : 'top';
 // a spreadsheet cell, form value or file value as 'middle' or 'bottom' (top, blank or anything else is the default)
 const readPos = v => { const t = String(v ?? '').trim().toLowerCase(); return /^(m|mid|middle|center|centre|centered|centred)$/.test(t) ? 'middle' : /^(b|bottom|bot|end|foot)$/.test(t) ? 'bottom' : undefined; };
-const posName = e => ({ top: 'Top', middle: 'Middle', bottom: 'Bottom' })[posOf(e)];
 // an event's place: its Location field, or a "Location: …" first line in its notes (older Outlook imports)
 const locOf = e => (e.location ?? splitLocation(e.notes).loc ?? '').trim();
 const notesOf = e => e.location !== undefined ? (e.notes || '') : splitLocation(e.notes).desc;
+const text = max => v => typeof v === 'string' ? v.slice(0, max) : undefined;
+// key: the stored name. read: any raw value → the clean value, or undefined to store nothing. perDate: one date of a series
+// can change it. reset: the value a one-date change stores to undo the series' value.
+// Look fields (the planner's own: a spreadsheet column, an .ics property, a word on a yearly-date line) also have
+// col, colRe (header spellings read), ics, word (spellings read, value in group 1), show (the value written, '' when usual),
+// form and formValue (the event form control) and help.
+const FIELDS = [
+  { key: 'title', perDate: true, read: text(140), reset: '' },
+  { key: 'notes', perDate: true, read: text(4000), reset: '' },
+  { key: 'location', perDate: true, read: text(200), reset: '' },
+  { key: 'type', perDate: true, read: text(80), reset: '' },
+  { key: 'color', perDate: true, read: text(40) },
+  { key: 'size', perDate: true, read: readSize, reset: 2, col: 'Text Size', colRe: /^(text )?size$/, ics: 'X-YEARPLANNER-TEXT-SIZE',
+    word: /^(?:text )?size:? ?([123])$/i, show: e => sizeOf(e) !== 2 ? String(sizeOf(e)) : '', wordOf: v => 'size ' + v,
+    form: 'fSize', formValue: e => String(sizeOf(e)), help: 'Text Size is 1 (largest) to 3 (smallest)' },
+  { key: 'pos', perDate: true, read: readPos, reset: 'top', col: 'Position', colRe: /^(text )?(position|placement)$/, ics: 'X-YEARPLANNER-POSITION',
+    word: /^(top|middle|center|centre|bottom)$/i, show: e => ({ top: '', middle: 'Middle', bottom: 'Bottom' })[posOf(e)], wordOf: v => v.toLowerCase(),
+    form: 'fPos', formValue: e => posOf(e), help: 'Position is Top, Middle or Bottom of the day box' },
+  { key: 'yearly', read: v => typeof v === 'string' && YEARLY[v] ? v : undefined },
+  { key: 'since', read: v => Number.isInteger(v) && v >= 1800 && v <= new Date().getFullYear() ? v : undefined },
+];
+const FIELD = Object.fromEntries(FIELDS.map(f => [f.key, f])), LOOK = FIELDS.filter(f => f.col);
+const OCC_FIELDS = FIELDS.filter(f => f.perDate).map(f => f.key);
+const resetValue = key => FIELD[key]?.reset;
+function cleanFields(raw, { exception = false } = {}) {
+  const out = { ...raw };
+  for (const f of FIELDS) {
+    if (!(f.key in out)) continue;
+    if (exception && !f.perDate) { delete out[f.key]; continue; }
+    const v = out[f.key], clean = exception && f.reset !== undefined && v === f.reset ? v : f.read(v);
+    if (clean === undefined) delete out[f.key]; else out[f.key] = clean;
+  }
+  return out;
+}
+const lookOf = o => Object.fromEntries(LOOK.map(f => [f.key, f.read(o?.[f.key])]).filter(([, v]) => v !== undefined));
+function fillLookForm(e) { for (const f of LOOK) if (f.form) $('#' + f.form).value = f.formValue(e || {}); }
+// every look field, undefined for the usual look (so saving can clear a value)
+const readLookForm = () => Object.fromEntries(LOOK.filter(f => f.form).map(f => [f.key, f.read($('#' + f.form).value)]));
+function lookColumns(header) {
+  const at = LOOK.map(f => [f, header.findIndex(h => f.colRe.test(String(h).trim().toLowerCase()))]).filter(([, i]) => i >= 0);
+  return row => lookOf(Object.fromEntries(at.map(([f, i]) => [f.key, row[i]])));
+}
+const lookHeader = () => LOOK.map(f => f.col);
+function writeLook(e, format) {
+  const vals = LOOK.map(f => [f, f.show(e)]);
+  if (format === 'csv') return vals.map(([, v]) => v);
+  if (format === 'ics') return vals.filter(([, v]) => v).map(([f, v]) => `${f.ics}:${v.toUpperCase()}`);
+  return vals.filter(([, v]) => v).map(([f, v]) => f.wordOf(v)); // 'words'
+}
+const readLookProp = (name, value) => { const f = LOOK.find(x => x.ics === name); return f ? [f.key, f.read(value)] : null; };
+const readLookWord = w => { w = String(w || '').trim(); for (const f of LOOK) { const m = w.match(f.word); if (m) return [f.key, f.read(m[1])]; } return null; };
+// a template row's look cells from its examples, e.g. { size: '1', pos: 'Bottom' }
+const lookCells = (ex = {}) => LOOK.map(f => ex[f.key] ?? '');
+const lookHelp = () => LOOK.map(f => f.help).join('; ') + '. Leave them blank for the usual look.';
 const MAX_SPAN = 366;
 const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 
@@ -1175,7 +1241,7 @@ function fillForm(e) {
   $('#fAllDay').checked = !!e?.allDay;
   $('#fStart').value = (e ? e.wall.start : '') || '09:00'; $('#fEnd').value = (e ? e.wall.end : '') || '10:00';
   $('#fLast').min = e ? e.wall.date : S.day; $('#fLast').value = e ? e.wall.last : S.day;
-  $('#fSize').value = String(e ? sizeOf(e) : 2); $('#fPos').value = e ? posOf(e) : 'top';
+  fillLookForm(e);
   $('#fLoc').value = e ? locOf(e) : ''; $('#fNotes').value = e ? notesOf(e) : '';
   renderTypeSelect(e ? (typeOf(e)?.id || '') : (S.lastType && S.prefs.types.some(t => t.id === S.lastType) ? S.lastType : S.prefs.types[0]?.id || ''));
   if (!$('#fTz').options.length) $('#fTz').innerHTML = tzOptions();
@@ -2423,14 +2489,15 @@ $('#evForm').addEventListener('submit', async e => {
     const len = allDay ? days : days - 1 + ((toMin(end) ?? 0) - (toMin(start) ?? 0)) / 1440, gap = repeatGap(repeatNow, series ? (base ? base.date : S.day) : base.date);
     if (len > gap) return fail(`This event lasts ${plural(days, 'day')} but repeats every ${plural(gap, 'day')}, so the dates would overlap. Make it shorter or repeat less often.`);
   }
-  const fields = { title, allDay, days: days > 1 ? days : undefined, start: allDay ? '' : start, end: allDay ? '' : end, location: $('#fLoc').value.trim(), notes: $('#fNotes').value.trim(), type: $('#fType').value, size: readSize($('#fSize').value), pos: readPos($('#fPos').value),
-    color: S.prefs.types.find(t => t.id === $('#fType').value)?.color || base?.color || '#5a6878' };
+  const fields = { allDay, days: days > 1 ? days : undefined, start: allDay ? '' : start, end: allDay ? '' : end,
+    ...cleanFields({ title, location: $('#fLoc').value.trim(), notes: $('#fNotes').value.trim(), type: $('#fType').value,
+      color: S.prefs.types.find(t => t.id === $('#fType').value)?.color || base?.color || '#5a6878' }), ...readLookForm() };
   if (fields.type) S.lastType = fields.type;
   let ev, note;
   if (base && o?.recurring && radioVal('fScope') === 'one') {
     // only this date: store the differences as an exception
     const ex = { ...(base.exceptions?.[o.occKey] || {}) };
-    for (const f of ['title', 'allDay', 'start', 'end', 'location', 'notes', 'type', 'color', 'size', 'pos']) { if (fields[f] !== base[f]) ex[f] = fields[f] ?? (f === 'pos' ? 'top' : 2); else delete ex[f]; }
+    for (const f of [...OCC_FIELDS, 'allDay', 'start', 'end']) { if (fields[f] !== base[f]) ex[f] = fields[f] ?? resetValue(f); else delete ex[f]; }
     if (days !== spanOf(base)) ex.days = days; else delete ex.days;
     ev = { ...base, exceptions: { ...(base.exceptions || {}), [o.occKey]: ex } };
     note = 'Saved for this date only.';
@@ -2440,8 +2507,7 @@ $('#evForm').addEventListener('submit', async e => {
       tz: allDay ? (base?.tz || LOCAL_TZ) : ($('#fTz').value || LOCAL_TZ), repeat, holidayRule: repeat ? $('#fHolRule').value : undefined };
     if (!repeat) { delete ev.exceptions; delete ev.holidayRule; }
     if (!fields.days) delete ev.days;
-    if (!fields.size) delete ev.size;
-    if (!fields.pos) delete ev.pos;
+    for (const f of OCC_FIELDS) if (ev[f] === undefined) delete ev[f]; // back to the usual look
     note = base ? (base.repeat ? 'Saved for the whole series.' : 'Changes saved.') : 'Event added.';
     if (repeat) note += ' ' + repeatText(repeat, ev.date, ev.holidayRule);
   }
@@ -2784,12 +2850,11 @@ function parseICS(text) {
     if (N === 'BEGIN') { stack.push(value.trim().toUpperCase()); if (stack.at(-1) === 'VEVENT') cur = { exdates: [] }; continue; }
     if (N === 'END') { if (stack.pop() === 'VEVENT' && cur) { out.push(cur); cur = null; } continue; }
     if (!cur || stack.at(-1) !== 'VEVENT') continue;
+    const look = readLookProp(N, value); if (look) { cur[look[0]] = look[1]; continue; } // the planner's own properties
     switch (N) {
       case 'SUMMARY': cur.title = icsUnescape(value).trim(); break;
       case 'DESCRIPTION': cur.desc = icsUnescape(value).trim(); break;
       case 'LOCATION': cur.loc = icsUnescape(value).trim(); break;
-      case 'X-YEARPLANNER-TEXT-SIZE': cur.size = readSize(value); break;
-      case 'X-YEARPLANNER-POSITION': cur.pos = readPos(value); break;
       case 'CATEGORIES': cur.cats = (cur.cats || []).concat(value.split(/(?<!\\),/).map(x => icsUnescape(x).trim()).filter(Boolean)); break;
       case 'UID': cur.uid = value.trim(); break;
       case 'STATUS': cur.status = value.trim().toUpperCase(); break;
@@ -2881,7 +2946,7 @@ function icsItems(vevents, fromKey, toKey) {
     if (v.status === 'CANCELLED') { cancelled++; continue; }
     const allDay = v.start.allDay || !!v.msAllDay;
     const durMs = v.end ? v.end.d - v.start.d : v.dur ?? (allDay ? 86400000 : 0);
-    const base = { title: v.title || '(No title)', location: v.loc || '', notes: v.desc || '', cats: v.cats || [], size: v.size, pos: v.pos, uid: v.uid ? v.uid + (v.recid ? '#' + fmt(v.recid.d) : '') : '' };
+    const base = { title: v.title || '(No title)', location: v.loc || '', notes: v.desc || '', cats: v.cats || [], ...lookOf(v), uid: v.uid ? v.uid + (v.recid ? '#' + fmt(v.recid.d) : '') : '' };
     if (v.rrule && !v.recid) {
       series++;
       for (const st of expandRRule(v, fromKey, toKey, overrides.get(v.uid))) items.push(...occurrenceItems(base, st, durMs, allDay, fromKey, toKey));
@@ -2922,7 +2987,7 @@ function csvTime(s) {
 }
 function csvItems(rows, fromKey, toKey) {
   const head = rows[0].map(h => h.trim().toLowerCase()), col = n => head.indexOf(n);
-  const C = { subj: col('subject'), sd: col('start date'), st: col('start time'), ed: col('end date'), et: col('end time'), ad: col('all day event'), desc: col('description'), loc: col('location'), cat: col('categories'), size: head.findIndex(x => /^(text )?size$/.test(x)), pos: head.findIndex(x => /^(text )?(position|placement)$/.test(x)) };
+  const C = { subj: col('subject'), sd: col('start date'), st: col('start time'), ed: col('end date'), et: col('end time'), ad: col('all day event'), desc: col('description'), loc: col('location'), cat: col('categories') }, look = lookColumns(head);
   if (C.subj < 0 || C.sd < 0) throw new Error('csv-columns');
   const items = [];
   for (const r of rows.slice(1)) {
@@ -2930,7 +2995,7 @@ function csvItems(rows, fromKey, toKey) {
     const allDay = C.ad >= 0 && /^(true|yes|1|on)$/i.test((r[C.ad] || '').trim());
     const ed = C.ed >= 0 ? csvDate(r[C.ed]) : null;
     const base = { title: (r[C.subj] || '').trim() || '(No title)', location: C.loc >= 0 ? (r[C.loc] || '').trim() : '', notes: C.desc >= 0 ? (r[C.desc] || '').trim() : '',
-      cats: C.cat >= 0 ? (r[C.cat] || '').split(';').map(x => x.trim()).filter(Boolean) : [], uid: '', size: C.size >= 0 ? readSize(r[C.size]) : undefined, pos: C.pos >= 0 ? readPos(r[C.pos]) : undefined };
+      cats: C.cat >= 0 ? (r[C.cat] || '').split(';').map(x => x.trim()).filter(Boolean) : [], uid: '', ...look(r) };
     if (allDay) {
       const days = ed ? Math.max(1, Math.round(utcDay(ed) - utcDay(sd))) : 1;
       items.push(...occurrenceItems(base, sd, days * 86400000, true, fromKey, toKey));
@@ -3039,7 +3104,8 @@ async function runImport() {
   if (plan.newTypes.length) setPref({ types: [...S.prefs.types, ...plan.newTypes] });
   const batch = 'b' + Date.now().toString(36);
   const evs = plan.fresh.map((it, i) => ({ id: 'o' + Date.now().toString(36) + i.toString(36) + Math.random().toString(36).slice(2, 6),
-    date: it.date, ...(it.days > 1 ? { days: it.days } : {}), title: it.title.slice(0, 140), allDay: it.allDay, start: it.start, end: it.end, location: (it.location || '').slice(0, 200), notes: it.notes.slice(0, 4000), ...(it.size ? { size: it.size } : {}), ...(it.pos ? { pos: it.pos } : {}), type: it.type, color: it.color,
+    date: it.date, ...(it.days > 1 ? { days: it.days } : {}), allDay: it.allDay, start: it.start, end: it.end,
+    ...cleanFields({ title: it.title, location: it.location || '', notes: it.notes, type: it.type, color: it.color, ...lookOf(it) }),
     uid: it.uid, source: 'outlook', batch, tz: LOCAL_TZ }));
   for (const e of evs) S.events[e.id] = e;
   lsWrite(); render();
@@ -3125,8 +3191,7 @@ function icsEventLines(e, date, start, end, allDay, title, notes, type, days = 1
   if (desc.trim()) L.push(`DESCRIPTION:${icsEscape(desc.trim())}`);
   if (loc) L.push(`LOCATION:${icsEscape(loc)}`);
   if (t) L.push(`CATEGORIES:${icsEscape(t.name)}`);
-  if (sizeOf(look) !== 2) L.push(`X-YEARPLANNER-TEXT-SIZE:${sizeOf(look)}`);
-  if (posOf(look) !== 'top') L.push(`X-YEARPLANNER-POSITION:${posOf(look).toUpperCase()}`);
+  L.push(...writeLook(look, 'ics'));
   return L;
 }
 function buildICS(list, hols) {
@@ -3159,17 +3224,17 @@ function buildOutlookCSV(list, hols) {
   const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const d8 = dt => `${dt.getMonth() + 1}/${dt.getDate()}/${dt.getFullYear()}`;
   const t12 = dt => { let h = dt.getHours(); const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12; return `${h}:${pad(dt.getMinutes())}:00 ${ap}`; };
-  const rows = [['Subject', 'Start Date', 'Start Time', 'End Date', 'End Time', 'All day event', 'Reminder on/off', 'Categories', 'Description', 'Location', 'Show time as', 'Text Size', 'Position']];
+  const rows = [['Subject', 'Start Date', 'Start Time', 'End Date', 'End Time', 'All day event', 'Reminder on/off', 'Categories', 'Description', 'Location', 'Show time as', ...lookHeader()]];
   const [from, to] = exportRange();
   // a spreadsheet has no repeating rows, so each date of a series becomes its own row
   const occs = list.flatMap(e => e.repeat ? expandEvent(e, from, to) : [{ ...e, wall: { date: e.date, start: e.start, end: e.end, days: spanOf(e) } }]).sort((a, b) => a.wall.date.localeCompare(b.wall.date));
   for (const e of occs) {
     // the planner's own columns go last, where Outlook ignores them; blank means the usual look
-    const loc = locOf(e), desc = notesOf(e), cat = typeOf(e)?.name || '', look = [sizeOf(e) !== 2 ? sizeOf(e) : '', posOf(e) !== 'top' ? posName(e) : ''];
+    const loc = locOf(e), desc = notesOf(e), cat = typeOf(e)?.name || '', look = writeLook(e, 'csv');
     if (e.allDay) rows.push([e.title, d8(parse(e.wall.date)), '', d8(parse(addDays(e.wall.date, e.wall.days))), '', 'True', 'False', cat, desc.trim(), loc, '0', ...look]);
     else { const [st, en] = timedRange({ date: e.wall.date, start: e.wall.start, end: e.wall.end, days: e.wall.days, tz: e.tz }); rows.push([e.title, d8(st), t12(st), d8(en), t12(en), 'False', 'False', cat, desc.trim(), loc, '2', ...look]); }
   }
-  for (const h of hols) rows.push([h.name, d8(parse(h.date)), '', d8(parse(addDays(h.date, 1))), '', 'True', 'False', 'Holiday', '', '', '0', '', '']);
+  for (const h of hols) rows.push([h.name, d8(parse(h.date)), '', d8(parse(addDays(h.date, 1))), '', 'True', 'False', 'Holiday', '', '', '0', ...lookCells()]);
   return '\uFEFF' + rows.map(r => r.map(q).join(',')).join('\r\n') + '\r\n';
 }
 function updateOutlookExport() {
@@ -3205,11 +3270,11 @@ async function saveFile(name, blob) {
 function csvTemplate() {
   const q = v => `"${String(v).replace(/"/g, '""')}"`, d = (i, day) => { const { y, m } = pMonth(S.year, i); return `${m + 1}/${day}/${y}`; };
   const rows = [
-    ['Subject', 'Start Date', 'Start Time', 'End Date', 'End Time', 'All day event', 'Description', 'Location', 'Categories', 'Text Size', 'Position'],
-    ['Team meeting', d(0, 12), '9:00 AM', d(0, 12), '10:00 AM', 'False', 'A timed event on one day', 'Room 4', 'Team meeting', '', ''],
-    ['Report due', d(1, 15), '', d(1, 16), '', 'True', 'An all-day event: End Date is the day after. Text Size 1 prints it largest; Position Bottom puts it at the foot of the day box', '', 'Deadline', '1', 'Bottom'],
-    ['Conference trip', d(2, 3), '', d(2, 8), '', 'True', 'A multi-day all-day event: the 3rd to the 7th, in the middle of each day box', 'Lisbon', '', '2', 'Middle'],
-    ['Overnight flight', d(3, 10), '10:00 PM', d(3, 11), '6:00 AM', 'False', 'A timed event that ends the next day. Text Size 3 prints it smallest', '', '', '3', 'Top'],
+    ['Subject', 'Start Date', 'Start Time', 'End Date', 'End Time', 'All day event', 'Description', 'Location', 'Categories', ...lookHeader()],
+    ['Team meeting', d(0, 12), '9:00 AM', d(0, 12), '10:00 AM', 'False', 'A timed event on one day', 'Room 4', 'Team meeting', ...lookCells()],
+    ['Report due', d(1, 15), '', d(1, 16), '', 'True', 'An all-day event: End Date is the day after. Text Size 1 prints it largest; Position Bottom puts it at the foot of the day box', '', 'Deadline', ...lookCells({ size: '1', pos: 'Bottom' })],
+    ['Conference trip', d(2, 3), '', d(2, 8), '', 'True', 'A multi-day all-day event: the 3rd to the 7th, in the middle of each day box', 'Lisbon', '', ...lookCells({ size: '2', pos: 'Middle' })],
+    ['Overnight flight', d(3, 10), '10:00 PM', d(3, 11), '6:00 AM', 'False', 'A timed event that ends the next day. Text Size 3 prints it smallest', '', '', ...lookCells({ size: '3', pos: 'Top' })],
   ];
   return '\uFEFF' + rows.map(r => r.map(q).join(',')).join('\r\n') + '\r\n';
 }
@@ -3260,10 +3325,9 @@ function readBirthdayLines(text, defKind = 'birthday') {
     if (!line.trim()) return;
     const tab = line.includes('\t'), parts = tab ? line.split('\t') : null;
     let name, rest, kind = null;
-    let size, pos;
-    // the words after the date: a type, "size 1"-"size 3", and top / middle / bottom, in any order
-    const extra = w => { w = String(w || '').trim(); const sm = w.match(/^(?:text )?size:? ?([123])$/i);
-      if (sm) { size = readSize(sm[1]); return true; } if (/^(top|middle|center|centre|bottom)$/i.test(w)) { pos = readPos(w); return true; }
+    const look = {};
+    // the words after the date: a type and look words ("size 1", "bottom"), in any order
+    const extra = w => { const lw = readLookWord(w); if (lw) { look[lw[0]] = lw[1]; return true; }
       const k = kindWord(w); if (k) { kind = k; return true; } return false; };
     if (tab) { name = parts[0]; rest = parts[1] || ''; parts.slice(2).forEach(extra); }
     else { const cut = line.indexOf(','); name = cut < 0 ? '' : line.slice(0, cut); rest = cut < 0 ? '' : line.slice(cut + 1); }
@@ -3271,7 +3335,7 @@ function readBirthdayLines(text, defKind = 'birthday') {
     name = name.trim().replace(/^"|"$/g, '');
     if (i === 0 && /^name$/i.test(name)) return; // a pasted header row
     const b = parseBirthday(rest.replace(/^\s*"|"\s*$/g, ''));
-    if (!name || !b) bad.push({ n: i + 1, line: line.trim() }); else ok.push({ name: name.slice(0, 100), kind: kind || defKind, ...b, ...(size ? { size } : {}), ...(pos ? { pos } : {}) });
+    if (!name || !b) bad.push({ n: i + 1, line: line.trim() }); else ok.push({ name: name.slice(0, 100), kind: kind || defKind, ...b, ...lookOf(look) });
   });
   return { ok, bad };
 }
@@ -3282,7 +3346,7 @@ function birthdayCSVToLines(text) {
   const h = rows[0].map(c => c.trim().toLowerCase()), col = re => h.findIndex(c => re.test(c));
   const nc = col(/^(name|full name|display name|who|title)$/);
   const parts = [col(/^(first name|given name)$/), col(/^(middle name|additional name)$/), col(/^(last name|family name|surname)$/)].filter(i => i >= 0);
-  const kc = col(/^(type|kind|occasion|category|event)$/), sc = col(/^(text )?size$/), pc = col(/^(text )?(position|placement)$/);
+  const kc = col(/^(type|kind|occasion|category|event)$/), look = lookColumns(h);
   const dateCols = [];
   const dc = col(/^(date|when|day)$/); if (dc >= 0) dateCols.push([dc, null]);
   const bc = col(/^(birthday|birth ?date|date of birth|dob)$/); if (bc >= 0) dateCols.push([bc, 'birthday']);
@@ -3300,8 +3364,7 @@ function birthdayCSVToLines(text) {
       let who = name, k = kind && typeof kind === 'object' ? kindWord(r[kind.li]) : kind || kindWord(r[kc]) || '';
       // a Google event with its own label ("Graduation") keeps it: "Cy Do’s graduation"
       if (kind && typeof kind === 'object' && !k) { const lbl = clean(r[kind.li]).toLowerCase(); if (lbl) who = `${possessive(name)} ${lbl}`; k = 'other'; }
-      const sz = sc >= 0 ? readSize(r[sc]) : undefined, ps = pc >= 0 ? readPos(r[pc]) : undefined;
-      out.push(`${who}, ${v.trim()}${k ? ', ' + k : ''}${sz ? ', size ' + sz : ''}${ps ? ', ' + ps : ''}`);
+      out.push([`${who}, ${v.trim()}`, ...(k ? [k] : []), ...writeLook(look(r), 'words')].join(', '));
     }
   }
   return out.join('\n');
@@ -3331,7 +3394,7 @@ function showBdays() {
     const nx = nextBirthday(b), now = ageOn(b, today), next = b.y ? +nx.slice(0, 4) - b.y : null;
     const nowTxt = now === null ? '—' : b.kind === 'birthday' ? `Age ${now}` : plural(now, 'year');
     const nextTxt = next ? (b.kind === 'birthday' ? ` (turns ${next})` : ` (${b.kind === 'anniversary' ? ordinal(next) : plural(next, 'year')})`) : '';
-    const look = [b.size ? `size ${b.size}` : '', b.pos || ''].filter(Boolean).join(', ');
+    const look = writeLook(b, 'words').join(', ');
     return `<tr><td>${esc(b.title)}${look ? ` <span class="note">(${look})</span>` : ''}</td><td>${YEARLY[b.kind].name}</td><td>${md(b)}</td><td>${nowTxt}</td><td>${fmtShort(nx)}${nextTxt}</td></tr>`;
   }).join('');
   $('#bdTable').hidden = !plan.fresh.length;
@@ -3363,9 +3426,9 @@ async function runBirthdays() {
   const evs = plan.fresh.map((b, i) => {
     // the series starts on the first date, or in 2000 (a leap year, for Feb 29) when the year isn't known
     const date = fmt(new Date(b.y || 2000, b.m, b.d)), t = typeFor[b.kind];
-    return { id: 'bd' + Date.now().toString(36) + i.toString(36) + Math.random().toString(36).slice(2, 6), date, title: b.title.slice(0, 140), allDay: true, start: '', end: '',
-      location: '', notes: '', type: t.id, color: t.color, repeat: { freq: 'yearly', interval: 1, endType: 'never' },
-      yearly: b.kind, ...(b.y ? { since: b.y } : {}), ...(b.size ? { size: b.size } : {}), ...(b.pos ? { pos: b.pos } : {}), source: 'yearly-dates', batch, tz: LOCAL_TZ };
+    return { id: 'bd' + Date.now().toString(36) + i.toString(36) + Math.random().toString(36).slice(2, 6), date, allDay: true, start: '', end: '',
+      ...cleanFields({ title: b.title, location: '', notes: '', type: t.id, color: t.color, yearly: b.kind, since: b.y ?? undefined, ...lookOf(b) }),
+      repeat: { freq: 'yearly', interval: 1, endType: 'never' }, source: 'yearly-dates', batch, tz: LOCAL_TZ };
   });
   for (const e of evs) S.events[e.id] = e;
   lsWrite(); render();
@@ -3402,7 +3465,15 @@ $('#bdFile').onchange = async e => {
   if (lines) { $('#bdText').value = ($('#bdText').value.trim() ? $('#bdText').value.trim() + '\n' : '') + lines; $('#bdDropHint').textContent = f.name; }
   showBdays();
 };
-$('#bdTemplate').onclick = () => saveFile('year-planner-yearly-dates-template.csv', new Blob(['\uFEFFName,Date,Type,Text Size,Position\r\nSam Lee,4/12/1986,Birthday,1,Top\r\nGrandma Rose,March 3,Birthday,,\r\nMom & Dad,6/20/1985,Anniversary,2,Middle\r\nGrandpa Joe,2015-11-02,Memorial,3,Bottom\r\nMoved to Portland,8/1/2019,Other,,\r\n'], { type: 'text/csv' }));
+function yearlyTemplate() {
+  const rows = [['Name', 'Date', 'Type', ...lookHeader()],
+    ['Sam Lee', '4/12/1986', 'Birthday', ...lookCells({ size: '1', pos: 'Top' })], ['Grandma Rose', 'March 3', 'Birthday', ...lookCells()],
+    ['Mom & Dad', '6/20/1985', 'Anniversary', ...lookCells({ size: '2', pos: 'Middle' })], ['Grandpa Joe', '2015-11-02', 'Memorial', ...lookCells({ size: '3', pos: 'Bottom' })],
+    ['Moved to Portland', '8/1/2019', 'Other', ...lookCells()]];
+  return '\uFEFF' + rows.map(r => r.join(',')).join('\r\n') + '\r\n';
+}
+$('#bdTemplate').onclick = () => saveFile('year-planner-yearly-dates-template.csv', new Blob([yearlyTemplate()], { type: 'text/csv' }));
+$$('.lookhelp').forEach(el => { el.textContent = lookHelp(); });
 $('#olTemplate').onclick = () => saveFile('year-planner-import-template.csv', new Blob([csvTemplate()], { type: 'text/csv' }));
 async function runOutlookExport() {
   const msg = $('#olExpMsg'), btn = $('#olExpGo'), fmtSel = radioVal('olFmt');
@@ -3468,7 +3539,8 @@ function parseBackup(text) {
   for (const [k, e] of Object.entries(isObj(d.events) ? d.events : {})) {
     if (!isObj(e) || typeof e.date !== 'string') continue;
     const id = typeof e.id === 'string' && e.id ? e.id : k;
-    events[id] = { ...e, id };
+    events[id] = cleanFields({ ...e, id });
+    if (isObj(e.exceptions)) events[id].exceptions = Object.fromEntries(Object.entries(e.exceptions).map(([d, x]) => [d, isObj(x) ? cleanFields(x, { exception: true }) : x]));
   }
   const prefs = normalizePrefs(isObj(d.prefs) ? d.prefs : {});
   if (!Array.isArray(prefs.types)) prefs.types = DEFAULT_TYPES;
