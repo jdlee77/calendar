@@ -136,7 +136,7 @@ _Avoid_: address, venue
 ## Look
 
 **Calendar background**
-: A color or picture behind the year sheet and behind PDF year and month pages, under a wash of the paper color (the fade) so the calendar stays readable. A picture is stored in this browser only; a picture found on Wikimedia Commons keeps its credit, which shows under the calendar and prints on the page.
+: A color or picture behind the year sheet and behind PDF year and month pages, under a wash of the paper color (the fade, 70% unless changed, at most 95%) so the calendar stays readable. The screen and the PDF draw the same look; only the paper differs (dark on screen in dark mode, white on paper). A picture is stored in this browser only; a picture found on Wikimedia Commons always keeps its credit, which shows under the calendar and prints on the page.
 _Avoid_: wallpaper, theme
 
 ## Navigation

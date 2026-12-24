@@ -1,0 +1,80 @@
+// The Calendar background look: the screen and the PDF draw the same color, picture, fade and credit.
+const { test, expect } = require('@playwright/test');
+const path = require('path');
+
+const APP = 'file://' + path.resolve(__dirname, '..', 'index.html');
+const DARK_PAPER = [0x15, 0x1c, 0x25];
+
+async function open(page) {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto(APP + '#year-2027');
+  await page.waitForFunction(() => window.__planner);
+  return errors;
+}
+const setBg = (page, bg) => page.evaluate(bg => { const P = window.__planner; P.S.prefs.bg = bg; P.render(); }, bg);
+// one pixel of the year view's margin, where only the background shows
+async function screenPixel(page) {
+  const r = await page.evaluate(() => { const v = document.getElementById('yearView').getBoundingClientRect(); return { x: v.x + 4, y: v.y + 4 }; });
+  const png = await page.screenshot({ clip: { ...r, width: 1, height: 1 } });
+  return page.evaluate(async b64 => {
+    const im = new Image(); im.src = 'data:image/png;base64,' + b64; await im.decode();
+    const c = document.createElement('canvas'); c.width = c.height = 1; const x = c.getContext('2d'); x.drawImage(im, 0, 0);
+    return [...x.getImageData(0, 0, 1, 1).data].slice(0, 3);
+  }, png.toString('base64'));
+}
+// one pixel of the PDF year page's margin, from the preview drawing
+const printPixel = page => page.evaluate(() => {
+  const P = window.__planner, c = document.createElement('canvas');
+  P.buildPDF(P.readExport(), { canvas: c, scale: 1, page: 0 });
+  return [...c.getContext('2d').getImageData(3, 3, 1, 1).data].slice(0, 3);
+});
+const close = (a, b) => a.forEach((v, i) => expect(Math.abs(v - b[i]), `${a} vs ${b}`).toBeLessThanOrEqual(3));
+const washed = (page, rgb, fade, paper) => page.evaluate(([rgb, fade, paper]) => window.__planner.washed(rgb, fade, paper), [rgb, fade, paper]);
+
+test('a background color looks the same on screen and in print at every fade', async ({ page }) => {
+  const errors = await open(page);
+  // the fade as set, then what is drawn: the default when unset, and at most 95%
+  for (const [fade, drawn] of [[0, 0], [40, .4], [undefined, .7], [95, .95], [100, .95]]) {
+    await setBg(page, { kind: 'color', color: '#336699', fade, credit: null });
+    expect(await page.evaluate(() => window.__planner.bgLook().fade)).toBeCloseTo(drawn);
+    const want = await washed(page, [0x33, 0x66, 0x99], drawn);
+    close(await screenPixel(page), want);
+    close(await printPixel(page), want);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('a background picture and its credit look the same on screen and in print', async ({ page }) => {
+  const errors = await open(page);
+  // a flat green picture, from a search whose licence does not ask for a credit
+  await page.evaluate(() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#2a8040'; x.fillRect(0, 0, 64, 64);
+    localStorage.setItem('yearplanner.bgimg', JSON.stringify({ src: c.toDataURL('image/jpeg', 1), w: 64, h: 64, at: 1 }));
+    const P = window.__planner;
+    P.S.prefs.bg = { kind: 'image', fade: 50, credit: { title: 'Green field', artist: 'A. Painter', license: 'CC0', url: 'https://commons.wikimedia.org/', source: 'Wikimedia Commons', needs: false } };
+    localStorage.setItem('yearplanner.v1', JSON.stringify({ events: {}, prefs: P.S.prefs }));
+  });
+  await page.addInitScript(() => {
+    window.__drawn = [];
+    const fill = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (t) { window.__drawn.push(String(t)); return fill.apply(this, arguments); };
+  });
+  await page.reload(); await page.waitForFunction(() => window.__planner);
+  const want = await washed(page, [0x2a, 0x80, 0x40], .5);
+  close(await screenPixel(page), want);
+  close(await printPixel(page), want);
+  await expect(page.locator('#bgCreditView')).toHaveText(/Green field by A\. Painter/);
+  expect((await page.evaluate(() => window.__drawn)).some(t => /Green field by A\. Painter/.test(t))).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('in dark mode the screen washes with its dark paper, and print still washes with white', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const errors = await open(page);
+  await setBg(page, { kind: 'color', color: '#336699', fade: 60, credit: null });
+  close(await screenPixel(page), await washed(page, [0x33, 0x66, 0x99], .6, DARK_PAPER));
+  close(await printPixel(page), await washed(page, [0x33, 0x66, 0x99], .6));
+  expect(errors).toEqual([]);
+});
