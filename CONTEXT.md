@@ -113,6 +113,12 @@ _Avoid_: address, venue
 **Days away**
 : The days covered by multi-day events in a planner year, each day counted once.
 
+## Look
+
+**Calendar background**
+: A color or picture behind the year sheet and behind PDF year and month pages, under a wash of the paper color (the fade) so the calendar stays readable. A picture is stored in this browser only; a picture found on Wikimedia Commons keeps its credit, which shows under the calendar and prints on the page.
+_Avoid_: wallpaper, theme
+
 ## Navigation
 
 **Default year**
