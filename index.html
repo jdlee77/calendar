@@ -208,6 +208,21 @@ input[type=color]{width:44px;height:34px;border:1px solid var(--line);border-rad
 .note{font-size:12px;color:var(--muted);line-height:1.45}
 .msg{font-size:13px;min-height:1.2em}
 .drawer.wide{width:min(460px,100%)}
+/* live PDF preview: fills the space left of the Export drawer, or sits at the top of the drawer on narrow screens */
+.xprev{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:10px;padding:20px 24px}
+.xpbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 10px;background:var(--paper);color:var(--ink);border-radius:999px;box-shadow:var(--shadow);padding:5px 8px;font-size:13px}
+.xpbar .btn{padding:4px 10px;min-height:0}
+.xpbar .btn[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+#xpLbl{font-weight:600;font-variant-numeric:tabular-nums;min-width:12ch;text-align:center}
+.xpstage{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center}
+.xpstage canvas{background:#fff;box-shadow:0 6px 28px rgba(0,0,0,.35);border-radius:2px;max-width:100%}
+.xpmsg{color:#fff;font-size:14px;text-align:center;max-width:40ch}
+.xpnote{margin:0;font-size:12px;color:#fff;text-align:center;background:rgba(10,18,28,.72);border-radius:999px;padding:4px 12px}
+.xpnote:empty{display:none}
+.drawer .xprev{flex:none;align-items:stretch;position:sticky;top:calc(-18px - env(safe-area-inset-top,0px));z-index:2;background:var(--paper);margin:0 -18px;padding:8px 18px 10px;border-bottom:1px solid var(--line-soft);gap:8px}
+.drawer .xpstage{flex:none;height:min(34vh,var(--xph,34vh));background:var(--weekend);border-radius:8px;padding:10px}
+.drawer .xpmsg,.drawer .xpnote{color:var(--muted);background:none;padding:0}
+.drawer .xpbar{box-shadow:none;border:1px solid var(--line);align-self:center}
 .presets{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .preset{position:relative;display:block}
 .preset input{position:absolute;opacity:0;inset:0}
@@ -568,6 +583,16 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
   </aside>
 </div>
 <div class="scrim" id="export" hidden>
+  <div class="xprev" id="xPrev" aria-label="Live preview of the PDF">
+    <div class="xpbar">
+      <button type="button" class="btn ghost" id="xpBack" aria-label="Previous page">‹</button>
+      <span id="xpLbl" aria-live="polite"></span>
+      <button type="button" class="btn ghost" id="xpFwd" aria-label="Next page">›</button>
+      <span id="xpJump"></span>
+    </div>
+    <div class="xpstage" id="xpStage"><canvas id="xpCanvas"></canvas><p class="xpmsg" id="xpMsg" hidden></p></div>
+    <p class="xpnote" id="xpNote"></p>
+  </div>
   <aside class="drawer wide" role="dialog" aria-labelledby="expH">
     <header><h2 id="expH">Export PDF</h2><button class="btn ghost icon close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></header>
     <div class="field"><span class="lbl">What to print</span>
@@ -1694,11 +1719,46 @@ function yearGeometry(w, h, o) {
   return { ...best, gx, gy, gTop, titleSz, bandH, dowSz, cw, ch5, ...cellText(dayW, ch5, YEAR_RATIOS) };
 }
 
-function buildPDF(o) {
+// Stands in for jsPDF when previewing: the same drawing calls land on a canvas, and text is measured by a real
+// jsPDF document so line breaks and "..." cuts match the download exactly.
+class CanvasDoc {
+  constructor(canvas, scale) {
+    this.m = CanvasDoc.measure ||= new window.jspdf.jsPDF({ unit: 'pt', format: [612, 792] });
+    this.c = canvas.getContext('2d'); this.c.setTransform(scale, 0, 0, scale, 0, 0);
+    this.font = ['helvetica', 'normal']; this.size = 16; this.cs = 0; this.fill = this.ink = this.draw = '#000'; this.lw = .2; this.dash = [];
+  }
+  setFont(f, st = 'normal') { this.font = [f, st]; this.m.setFont(f, st); }
+  setFontSize(z) { this.size = z; this.m.setFontSize(z); }
+  setCharSpace(c) { this.cs = c; this.m.setCharSpace(c); }
+  getTextWidth(t) { return this.m.getTextWidth(t); }
+  splitTextToSize(t, w) { return this.m.splitTextToSize(t, w); }
+  setTextColor(r, g, b) { this.ink = `rgb(${r},${g},${b})`; }
+  setFillColor(r, g, b) { this.fill = `rgb(${r},${g},${b})`; }
+  setDrawColor(r, g, b) { this.draw = `rgb(${r},${g},${b})`; }
+  setLineWidth(w) { this.lw = w; }
+  setLineDashPattern(d) { this.dash = d || []; }
+  text(t, x, y, opt = {}) {
+    const c = this.c;
+    c.font = `${this.font[1] === 'bold' ? 'bold ' : ''}${this.size}px Helvetica, Arial, sans-serif`;
+    if ('letterSpacing' in c) c.letterSpacing = `${this.cs}px`;
+    c.fillStyle = this.ink; c.textBaseline = 'alphabetic'; c.textAlign = opt.align || 'left';
+    c.fillText(String(t), x, y);
+  }
+  rect(x, y, w, h, st = 'S') {
+    const c = this.c;
+    if (st.includes('F')) { c.fillStyle = this.fill; c.fillRect(x, y, w, h); }
+    if (st.includes('D') || st === 'S') { c.strokeStyle = this.draw; c.lineWidth = this.lw; c.setLineDash(this.dash); c.strokeRect(x, y, w, h); }
+  }
+  line(x1, y1, x2, y2) { const c = this.c; c.strokeStyle = this.draw; c.lineWidth = this.lw; c.setLineDash(this.dash); c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); }
+  link() {} addPage() {} setDisplayMode() {}
+}
+
+// With view = { canvas, scale, page }, draws only that page onto the canvas (the live preview) and returns the page plan.
+function buildPDF(o, view) {
   textK = TEXT_SCALE[o.textSize] || 1;
   const { jsPDF } = window.jspdf;
   const [w, h] = paperPts(o);
-  const doc = new jsPDF({ unit: 'pt', format: [w, h], orientation: w > h ? 'landscape' : 'portrait', compress: true });
+  const doc = view ? new CanvasDoc(view.canvas, view.scale) : new jsPDF({ unit: 'pt', format: [w, h], orientation: w > h ? 'landscape' : 'portrait', compress: true });
   const hol = pHolidays(), ev = byDate(), ws = S.prefs.weekStart, MN = i => MONTHS[pMonth(S.year, i).m], MY = i => pMonth(S.year, i).y;
   const pages = planPages(o, ev);
   const yearPage = o.year ? 1 : null, monthPage = {}, dayPage = {};
@@ -1984,6 +2044,7 @@ function buildPDF(o) {
     for (let ly = ry + 20 * s; ly <= bottom + .5; ly += 20 * s) doc.line(rx, ly, R, ly);
   }
 
+  if (view) { const p = pages[view.page]; if (p) { if (p.t === 'year') yearPageDraw(); else if (p.t === 'month') monthPageDraw(p.m); else dayPageDraw(p.k); } return pages; }
   pages.forEach((p, i) => {
     if (i) doc.addPage([w, h], w > h ? 'landscape' : 'portrait');
     if (p.t === 'year') yearPageDraw(); else if (p.t === 'month') monthPageDraw(p.m); else dayPageDraw(p.k);
@@ -2300,6 +2361,7 @@ function matchPreset() {
   setRadio('xp', hit ? hit[0] : 'custom');
 }
 function updateExportUI() {
+  queuePreview();
   const o = readExport();
   $('#xCustom').hidden = o.size !== 'custom';
   $('#xDayLayout').disabled = o.days === 'none';
@@ -2337,6 +2399,60 @@ function updateExportUI() {
     (n.day && n.day < 32 && o.days === 'events' ? '<span class="warn">Days without a page link to their month page when month pages are included.</span>' : '');
   try { localStorage.setItem(XKEY, JSON.stringify(o)); } catch {}
 }
+/* live preview */
+const XP = { page: 0, want: null, timer: 0 };
+const pageId = p => p ? `${p.t}:${p.m ?? ''}:${p.k ?? ''}` : '';
+function pageName(p) {
+  if (p.t === 'year') return `${pLabel()} at a glance`;
+  if (p.t === 'month') { const { y, m } = pMonth(S.year, p.m); return `${MONTHS[m]} ${y}`; }
+  const d = parse(p.k); return `${DOW[d.getDay()]}, ${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}`;
+}
+function placePreview() {
+  // beside the drawer when there's room, otherwise at the top of the drawer
+  const el = $('#xPrev'), wide = innerWidth >= 900, drawer = $('#export .drawer');
+  if (wide && el.parentElement !== $('#export')) $('#export').prepend(el);
+  if (!wide && el.parentElement !== drawer) drawer.querySelector('header').after(el);
+}
+function queuePreview() { clearTimeout(XP.timer); XP.timer = setTimeout(drawPreview, 60); }
+function drawPreview() {
+  if ($('#export').hidden) return;
+  placePreview();
+  const o = readExport(), cv = $('#xpCanvas'), msg = $('#xpMsg');
+  const say = t => { cv.hidden = true; msg.hidden = false; msg.textContent = t; $('#xpLbl').textContent = 'No pages'; $('#xpJump').replaceChildren(); $('#xpBack').disabled = $('#xpFwd').disabled = true; $('#xpNote').textContent = ''; };
+  if (!window.jspdf) return say('The preview needs the PDF tool, which didn’t load. Check your connection and reload the page.');
+  const problem = paperProblem(o); if (problem) return say(problem);
+  const pages = planPages(o, byDate());
+  if (!pages.length) return say('Choose at least one kind of page to see a preview.');
+  // stay on the same page when possible, else the first page of the same kind
+  const want = XP.want ?? pageId(pages[XP.page]);
+  let i = pages.findIndex(p => pageId(p) === want);
+  if (i < 0) i = Math.max(0, pages.findIndex(p => p.t === want.split(':')[0]));
+  XP.page = i; XP.want = null;
+  const [w, h] = paperPts(o), stage = $('#xpStage'), cs = getComputedStyle(stage);
+  const availW = stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  if ($('#xPrev').closest('.drawer')) stage.style.setProperty('--xph', `${Math.round(availW * h / w) + 20}px`);
+  const availH = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  const k = Math.max(.01, Math.min(availW / w, availH / h)), dpr = Math.min(3, devicePixelRatio || 1);
+  cv.width = Math.round(w * k * dpr); cv.height = Math.round(h * k * dpr);
+  cv.style.width = Math.round(w * k) + 'px'; cv.style.height = Math.round(h * k) + 'px';
+  cv.hidden = false; msg.hidden = true;
+  const ctx = cv.getContext('2d'); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+  try { buildPDF(o, { canvas: cv, scale: k * dpr, page: i }); } catch (err) { console.error(err); return say('This page couldn’t be previewed.'); }
+  $('#xpLbl').textContent = `Page ${i + 1} of ${pages.length}`;
+  $('#xpBack').disabled = i === 0; $('#xpFwd').disabled = i === pages.length - 1;
+  const kinds = [['year', 'Year'], ['month', 'Months'], ['day', 'Days']].filter(([t]) => pages.some(p => p.t === t));
+  $('#xpJump').replaceChildren(...(kinds.length > 1 ? kinds.map(([t, lbl]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.textContent = lbl;
+    b.setAttribute('aria-pressed', String(pages[i].t === t));
+    b.onclick = () => { XP.page = pages.findIndex(p => p.t === t); drawPreview(); };
+    return b;
+  }) : []));
+  $('#xpNote').textContent = `${pageName(pages[i])}. Shown to scale; fonts can differ slightly in the PDF.`;
+}
+$('#xpBack').onclick = () => { XP.page--; drawPreview(); };
+$('#xpFwd').onclick = () => { XP.page++; drawPreview(); };
+$('#xPrev').addEventListener('keydown', e => { if (e.key === 'ArrowLeft' && !$('#xpBack').disabled) { e.preventDefault(); $('#xpBack').click(); } if (e.key === 'ArrowRight' && !$('#xpFwd').disabled) { e.preventDefault(); $('#xpFwd').click(); } });
+addEventListener('resize', () => { if (!$('#export').hidden) queuePreview(); });
 $('#xPresets').addEventListener('change', e => {
   const p = PRESETS[e.target.value]; if (!p) { updateExportUI(); return; }
   $('#xYear').checked = p.year; $('#xMonths').checked = p.months; $('#xDays').value = p.days; $('#xFrom').value = 0; $('#xTo').value = 11;

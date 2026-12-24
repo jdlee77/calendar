@@ -33,6 +33,7 @@ No sign-up and no server. Everything you add stays in your own browser.
   - **Paper sizes:** Letter, Legal, Tabloid, Super B, A4, A3, A3+, ANSI C/D/E, Arch C/D/E1/E, A2, A1, A0, 2A0, posters up to 48 × 96 in, or any custom size up to 200 in.
   - **Links:** day boxes jump to that day's page. Every page links back to the year, the month, and the next and previous day. A bookmark sidebar lists each month and day.
   - **Text that scales:** text grows with the print. The export panel shows how big the text will print and how far away it can be read.
+  - **Live preview:** the export panel shows the page you are about to print, redrawn as you change any choice. Step through the pages, or jump to the year, a month page, or a day page.
   - **Options:** standard, narrow, or binder-edge margins, black and white, and four text sizes.
 - **Outlook import and export:**
   - **Import:** read `.ics` calendar files or Outlook `.csv` exports. Repeating meetings are filled in, including weekly, nth weekday, last weekday of the month, and yearly patterns, with skipped and moved occurrences. Time zones are converted, and Outlook categories map to event types. To build your own spreadsheet, download the .csv template from the import panel. You get a preview before importing, duplicates are skipped, and you can undo the last import.
