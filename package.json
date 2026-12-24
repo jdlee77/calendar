@@ -1,0 +1,11 @@
+{
+  "name": "year-planner-tests",
+  "private": true,
+  "description": "Tests only. The planner itself is index.html and needs no build or install (see docs/adr/0001-single-file-app.md).",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}
