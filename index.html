@@ -3115,7 +3115,8 @@ function icsRRule(e) {
   return 'RRULE:' + p.join(';');
 }
 // one VEVENT body (dates, text, category) for a date/time of an event
-function icsEventLines(e, date, start, end, allDay, title, notes, type, days = 1, location) {
+// `look` is the event or the one date being written: its text size and position (a date of a series can differ)
+function icsEventLines(e, date, start, end, allDay, title, notes, type, days = 1, location, look = e) {
   const o = { notes, location: location ?? e.location }, loc = locOf(o), desc = notesOf(o), t = typeOf({ ...e, type }), L = [];
   // an all-day DTEND is the day after the last day
   if (allDay) L.push(`DTSTART;VALUE=DATE:${icsDate(date)}`, `DTEND;VALUE=DATE:${icsDate(addDays(date, days))}`, 'X-MICROSOFT-CDO-ALLDAYEVENT:TRUE', 'TRANSP:TRANSPARENT');
@@ -3124,8 +3125,8 @@ function icsEventLines(e, date, start, end, allDay, title, notes, type, days = 1
   if (desc.trim()) L.push(`DESCRIPTION:${icsEscape(desc.trim())}`);
   if (loc) L.push(`LOCATION:${icsEscape(loc)}`);
   if (t) L.push(`CATEGORIES:${icsEscape(t.name)}`);
-  if (sizeOf(e) !== 2) L.push(`X-YEARPLANNER-TEXT-SIZE:${sizeOf(e)}`);
-  if (posOf(e) !== 'top') L.push(`X-YEARPLANNER-POSITION:${posOf(e).toUpperCase()}`);
+  if (sizeOf(look) !== 2) L.push(`X-YEARPLANNER-TEXT-SIZE:${sizeOf(look)}`);
+  if (posOf(look) !== 'top') L.push(`X-YEARPLANNER-POSITION:${posOf(look).toUpperCase()}`);
   return L;
 }
 function buildICS(list, hols) {
@@ -3147,7 +3148,7 @@ function buildICS(list, hols) {
     L.push('BEGIN:VEVENT', uid, `DTSTAMP:${stamp}`, ...icsEventLines(e, e.date, e.start, e.end, e.allDay, e.title, e.notes, e.type, spanOf(e)), icsRRule(e));
     for (const k of exdates) L.push(`EXDATE${recId(k)}`);
     L.push('END:VEVENT');
-    for (const o of overrides) L.push('BEGIN:VEVENT', uid, `DTSTAMP:${stamp}`, `RECURRENCE-ID${recId(o.occKey)}`, ...icsEventLines(e, o.wall.date, o.wall.start, o.wall.end, o.allDay, o.title, o.notes, o.type, o.wall.days, o.location), 'END:VEVENT');
+    for (const o of overrides) L.push('BEGIN:VEVENT', uid, `DTSTAMP:${stamp}`, `RECURRENCE-ID${recId(o.occKey)}`, ...icsEventLines(e, o.wall.date, o.wall.start, o.wall.end, o.allDay, o.title, o.notes, o.type, o.wall.days, o.location, o), 'END:VEVENT');
   }
   for (const h of hols) L.push('BEGIN:VEVENT', `UID:holiday-${icsDate(h.date)}-${h.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}@year-planner`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${icsDate(h.date)}`,
     `DTEND;VALUE=DATE:${icsDate(addDays(h.date, 1))}`, `SUMMARY:${icsEscape(h.name)}`, 'CATEGORIES:Holiday', 'TRANSP:TRANSPARENT', 'X-MICROSOFT-CDO-ALLDAYEVENT:TRUE', 'X-MICROSOFT-CDO-BUSYSTATUS:FREE', 'END:VEVENT');
@@ -3158,16 +3159,17 @@ function buildOutlookCSV(list, hols) {
   const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const d8 = dt => `${dt.getMonth() + 1}/${dt.getDate()}/${dt.getFullYear()}`;
   const t12 = dt => { let h = dt.getHours(); const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12; return `${h}:${pad(dt.getMinutes())}:00 ${ap}`; };
-  const rows = [['Subject', 'Start Date', 'Start Time', 'End Date', 'End Time', 'All day event', 'Reminder on/off', 'Categories', 'Description', 'Location', 'Show time as']];
+  const rows = [['Subject', 'Start Date', 'Start Time', 'End Date', 'End Time', 'All day event', 'Reminder on/off', 'Categories', 'Description', 'Location', 'Show time as', 'Text Size', 'Position']];
   const [from, to] = exportRange();
   // a spreadsheet has no repeating rows, so each date of a series becomes its own row
   const occs = list.flatMap(e => e.repeat ? expandEvent(e, from, to) : [{ ...e, wall: { date: e.date, start: e.start, end: e.end, days: spanOf(e) } }]).sort((a, b) => a.wall.date.localeCompare(b.wall.date));
   for (const e of occs) {
-    const loc = locOf(e), desc = notesOf(e), cat = typeOf(e)?.name || '';
-    if (e.allDay) rows.push([e.title, d8(parse(e.wall.date)), '', d8(parse(addDays(e.wall.date, e.wall.days))), '', 'True', 'False', cat, desc.trim(), loc, '0']);
-    else { const [st, en] = timedRange({ date: e.wall.date, start: e.wall.start, end: e.wall.end, days: e.wall.days, tz: e.tz }); rows.push([e.title, d8(st), t12(st), d8(en), t12(en), 'False', 'False', cat, desc.trim(), loc, '2']); }
+    // the planner's own columns go last, where Outlook ignores them; blank means the usual look
+    const loc = locOf(e), desc = notesOf(e), cat = typeOf(e)?.name || '', look = [sizeOf(e) !== 2 ? sizeOf(e) : '', posOf(e) !== 'top' ? posName(e) : ''];
+    if (e.allDay) rows.push([e.title, d8(parse(e.wall.date)), '', d8(parse(addDays(e.wall.date, e.wall.days))), '', 'True', 'False', cat, desc.trim(), loc, '0', ...look]);
+    else { const [st, en] = timedRange({ date: e.wall.date, start: e.wall.start, end: e.wall.end, days: e.wall.days, tz: e.tz }); rows.push([e.title, d8(st), t12(st), d8(en), t12(en), 'False', 'False', cat, desc.trim(), loc, '2', ...look]); }
   }
-  for (const h of hols) rows.push([h.name, d8(parse(h.date)), '', d8(parse(addDays(h.date, 1))), '', 'True', 'False', 'Holiday', '', '', '0']);
+  for (const h of hols) rows.push([h.name, d8(parse(h.date)), '', d8(parse(addDays(h.date, 1))), '', 'True', 'False', 'Holiday', '', '', '0', '', '']);
   return '\uFEFF' + rows.map(r => r.map(q).join(',')).join('\r\n') + '\r\n';
 }
 function updateOutlookExport() {
