@@ -60,6 +60,24 @@ It's one HTML file with no build step:
 
 It loads [jsPDF](https://github.com/parallax/jsPDF) from cdnjs for PDF export and the Inter and Archivo fonts from Google Fonts. If you turn on the Command Center map, it also loads [Leaflet](https://leafletjs.com/) from cdnjs and map pictures from OpenStreetMap.
 
+## Tests
+
+The planner itself needs no install or build. The tests do: they open `index.html` in a headless browser and check that every event's descriptive fields (title, notes, location, type, text size, position, yearly date) come back unchanged from the event form, .csv and .ics export and import, both templates, yearly-date lines and backups.
+
+```bash
+npm install
+```
+
+```bash
+npx playwright install chromium
+```
+
+```bash
+npm test
+```
+
+They also run on every pull request. A new descriptive field goes in one place in `index.html`, the `FIELDS` table in the "Event record" section, plus its control in the event form.
+
 ## Publish your own copy on GitHub Pages
 
 1. Fork this repository.

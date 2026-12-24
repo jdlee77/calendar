@@ -191,3 +191,46 @@ test('a backup restores every event exactly', async ({ page, browser }, testInfo
   expect(await fresh.evaluate(() => window.__planner.S.events)).toEqual(before);
   expect([...errors, ...errors2]).toEqual([]);
 });
+
+test('every source keeps the same length limits', async ({ page }, testInfo) => {
+  const errors = await open(page);
+  const long = n => 'x'.repeat(n);
+  // a spreadsheet with an over-long title, location and notes
+  const csv = `"Subject","Start Date","All day event","Description","Location"\r\n"${long(300)}","3/3/2027","True","${long(5000)}","${long(300)}"\r\n`;
+  await importOutlookFile(page, tmp(testInfo, 'long.csv', csv));
+  // a yearly date with an over-long name
+  await tab(page, 'bdays');
+  await page.fill('#bdText', `${long(90)}, 5/5/1990, other`);
+  await page.click('#bdGo');
+  await expect(page.locator('#bdMsg')).toContainText('Added 1 date');
+  const lengths = await page.evaluate(() => Object.values(window.__planner.S.events)
+    .map(e => [e.source, e.title.length, (e.location || '').length, (e.notes || '').length].join(' ')).sort());
+  expect(lengths).toEqual(['outlook 140 200 4000', 'yearly-dates 90 0 0']);
+  expect(errors).toEqual([]);
+});
+
+test('a restore cleans the fields it knows and keeps the rest', async ({ page }, testInfo) => {
+  const errors = await open(page);
+  const backup = { app: 'yearplanner', version: 1, events: {
+    a: { id: 'a', date: '2027-03-03', title: 'T'.repeat(200), allDay: true, size: 7, pos: 'sideways', yearly: 'nonsense', since: 3000, colour: 'kept', future: { x: 1 },
+      repeat: { freq: 'weekly', interval: 1, endType: 'never' }, exceptions: { '2027-03-10': { size: 2, pos: 'top', yearly: 'birthday', note: 'kept' }, '2027-03-17': { deleted: true } } },
+  }, prefs: {} };
+  await tab(page, 'backup');
+  await page.setInputFiles('#rsFile', tmp(testInfo, 'old.json', JSON.stringify(backup)));
+  await page.click('#rsGo');
+  await expect(page.locator('#rsMsg')).toContainText('Restored');
+  const e = await page.evaluate(() => window.__planner.S.events.a);
+  expect(e.title).toHaveLength(140);
+  for (const k of ['size', 'pos', 'yearly', 'since']) expect(e).not.toHaveProperty(k);
+  expect(e).toMatchObject({ colour: 'kept', future: { x: 1 } });
+  // "back to normal" on one date is a real value there, and kept
+  expect(e.exceptions).toEqual({ '2027-03-10': { size: 2, pos: 'top', note: 'kept' }, '2027-03-17': { deleted: true } });
+  expect(errors).toEqual([]);
+});
+
+test('templates explain the look columns', async ({ page }) => {
+  const errors = await open(page);
+  await expect(page.locator('.lookhelp').first()).toHaveText('Text Size is 1 (largest) to 3 (smallest); Position is Top, Middle or Bottom of the day box. Leave them blank for the usual look.');
+  expect(await page.locator('.lookhelp').count()).toBe(2);
+  expect(errors).toEqual([]);
+});
