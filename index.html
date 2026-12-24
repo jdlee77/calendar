@@ -124,6 +124,21 @@ button{cursor:pointer}
 .cell{min-height:74px;border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--paper);
   padding:3px 3px 3px 4px;text-align:left;display:flex;flex-direction:column;gap:2px;position:relative;min-width:0;overflow:hidden}
 .cell.pad{background:transparent;border-color:var(--line-soft);cursor:default}
+/* calendar background: a color or picture behind the year sheet, faded by a wash of the paper color */
+#yearView.hasbg{--cellbase:transparent}
+#yearView.hasbg .cell{background:transparent}
+#yearView.hasbg .cell.we{background:color-mix(in srgb,var(--weekend) 60%,transparent)}
+#yearView.hasbg .cell.pad{border-color:transparent}
+.bgcredit{margin:10px 0 0;font-size:11px;color:var(--muted);text-align:right}
+.bgcredit a{color:inherit}
+.bgnow{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--muted)}
+.bgnow img{width:96px;height:64px;object-fit:cover;border-radius:6px;border:1px solid var(--line);flex:none}
+.bggrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.bggrid button{border:0;padding:0;border-radius:6px;overflow:hidden;aspect-ratio:3/2;background:var(--weekend);cursor:pointer}
+.bggrid button:hover,.bggrid button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.bggrid img{width:100%;height:100%;object-fit:cover;display:block}
+.swatches{display:flex;flex-wrap:wrap;gap:6px}
+.swatches button{width:26px;height:26px;border-radius:50%;border:1px solid var(--line);cursor:pointer;background:var(--c)}
 .cell.we{background:var(--weekend)}
 .cell.hol{background:var(--hol-bg)}
 .cell.obs{background:var(--obs-bg)}
@@ -197,6 +212,9 @@ textarea{min-height:90px;resize:vertical}
   padding:calc(18px + env(safe-area-inset-top,0px)) max(18px,env(safe-area-inset-right,0px)) calc(18px + env(safe-area-inset-bottom,0px)) 18px;display:flex;flex-direction:column;gap:16px}
 .drawer>*{flex-shrink:0} /* the drawer scrolls; its rows must never be squeezed to fit (that hid the Import & export tabs) */
 .drawer header{display:flex;align-items:center;justify-content:space-between}
+/* the title and tabs stay pinned at the top while the drawer scrolls */
+.dtop{position:sticky;top:calc(-18px - env(safe-area-inset-top,0px));z-index:3;background:var(--paper);display:flex;flex-direction:column;gap:12px;
+  margin:calc(-18px - env(safe-area-inset-top,0px)) -18px 0;padding:calc(18px + env(safe-area-inset-top,0px)) 18px 12px;border-bottom:1px solid var(--line-soft)}
 .drawer h2{font-family:var(--f-display);font-size:20px;margin:0}
 .preview{display:grid;grid-template-columns:repeat(3,1fr);border-left:1px solid var(--line);border-top:1px solid var(--line)}
 .preview div{height:46px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);font-size:11px;font-weight:700;padding:3px 4px;display:flex;flex-direction:column}
@@ -335,7 +353,7 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
 
   <div class="legend" id="legend" aria-label="Shading key"></div>
   <div class="alert" id="yearAlert" hidden role="status"></div>
-  <main id="yearView" class="sheet"><div class="year" id="yearGrid"></div></main>
+  <main id="yearView" class="sheet"><div class="year" id="yearGrid"></div><p class="bgcredit" id="bgCreditView" hidden></p></main>
 
   <main id="commandView" class="cc" hidden>
     <div class="cchead">
@@ -463,6 +481,24 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
     <div class="field"><label class="lbl" for="sYearStart">Year starts in</label><select id="sYearStart"></select>
       <span class="note">Pick September for a school year (Sep–Aug) or another month for a fiscal year. The year view, PDFs and exports then run from this month for 12 months.</span></div>
     <hr>
+    <h3>Calendar background</h3>
+    <div class="seg" role="radiogroup" aria-label="Background" style="align-self:flex-start">
+      <label><input type="radio" name="bgKind" value="none" checked><span>None</span></label>
+      <label><input type="radio" name="bgKind" value="color"><span>Color</span></label>
+      <label><input type="radio" name="bgKind" value="image"><span>Picture</span></label></div>
+    <div id="bgColorBox" class="field" hidden><span class="lbl">Color</span>
+      <div class="row" style="align-items:center"><input type="color" id="sBgColor" value="#dbe7f3"><div class="swatches" id="bgSwatches"></div></div></div>
+    <div id="bgPicBox" class="field" hidden>
+      <div class="bgnow" id="bgNow" hidden><img id="bgThumb" alt=""><span id="bgCredit"></span></div>
+      <label class="drop"><input type="file" id="bgFile" accept="image/jpeg,image/png,image/webp,image/gif"><b>Upload a picture</b><span>JPG, PNG or WebP. It's kept in this browser only.</span></label>
+      <span class="lbl" style="margin-top:6px">Or find a free picture</span>
+      <form class="row" id="bgSearchForm" style="flex-wrap:nowrap"><input type="search" id="bgQ" placeholder="e.g. mountains, ocean, autumn leaves" style="flex:1;min-width:0"><button class="btn" id="bgSearch">Search</button></form>
+      <span class="note">Searches <a href="https://commons.wikimedia.org" target="_blank" rel="noopener">Wikimedia Commons</a>, a library of free-to-use photos. Your search words are sent to Wikimedia, and the photo's credit is printed with it.</span>
+      <div class="bggrid" id="bgResults"></div>
+      <p class="msg" id="bgMsg" role="status"></p></div>
+    <label class="field" id="bgFadeRow" hidden><span>Fade behind the calendar: <b id="sBgFadeVal">70%</b></span><input type="range" id="sBgFade" min="0" max="95" step="5" value="70">
+      <span class="note">More fade keeps dates and events easy to read. The background shows on the year view, and on PDF year and month pages.</span></label>
+    <hr>
     <h3 id="typesH">Event types</h3>
     <label class="check"><input type="checkbox" id="sTypeShade"> Shade days on the year view by event type</label>
     <label class="field"><span>Event shade strength: <b id="sTStrVal">30%</b></span><input type="range" id="sTStr" min="8" max="70" step="1" value="30"></label>
@@ -474,12 +510,14 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
 
 <div class="scrim" id="outlook" hidden>
   <aside class="drawer wide" role="dialog" aria-labelledby="olH">
+    <div class="dtop">
     <header><h2 id="olH">Import and export</h2><button class="btn ghost icon close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></header>
     <div class="seg" role="tablist" style="align-self:flex-start">
       <label><input type="radio" name="olTab" value="import" checked><span>Import from Outlook</span></label>
       <label><input type="radio" name="olTab" value="export"><span>Export to Outlook</span></label>
       <label><input type="radio" name="olTab" value="backup"><span>Back up &amp; restore</span></label>
       <label><input type="radio" name="olTab" value="bdays"><span>Birthdays &amp; more</span></label>
+    </div>
     </div>
 
     <section id="olImport" class="olsec">
@@ -640,6 +678,7 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
       <label class="check"><input type="checkbox" id="xWeekNums"> Show week numbers</label>
       <label class="check"><input type="checkbox" id="xGray"> Black and white (saves color ink)</label>
       <label class="check"><input type="checkbox" id="xBookmarks" checked> Add a bookmark list of months and days</label>
+      <label class="check" id="xBgRow"><input type="checkbox" id="xBg" checked> Print the calendar background on year and month pages</label>
       <div class="field"><span class="lbl">Calendar text size</span>
         <div class="seg"><label><input type="radio" name="xt" value="smaller"><span>Smaller</span></label><label><input type="radio" name="xt" value="standard" checked><span>Standard</span></label><label><input type="radio" name="xt" value="larger"><span>Larger</span></label><label><input type="radio" name="xt" value="largest"><span>Largest</span></label></div>
         <span class="note">Text grows with the paper: the bigger the print, the bigger the dates and event titles. Larger sizes fit fewer events per box.</span></div>
@@ -733,7 +772,7 @@ function normalizePrefs(p) {
   delete out.holSet;
   return out;
 }
-const DEFAULT_PREFS = { hol: makeHol('OR'), holColor: '#3a78b8', holStr: 30, weekend: true, weekStart: 0, weekNums: false, ccTitle: "Commander's View", mapOn: false, displayTz: '', types: DEFAULT_TYPES, typeShade: true, typeStr: 30 };
+const DEFAULT_PREFS = { bg: { kind: 'none', color: '#dbe7f3', fade: 70, credit: null }, hol: makeHol('OR'), holColor: '#3a78b8', holStr: 30, weekend: true, weekStart: 0, weekNums: false, ccTitle: "Commander's View", mapOn: false, displayTz: '', types: DEFAULT_TYPES, typeShade: true, typeStr: 30 };
 // an event's type; older events saved before types existed are matched by their color
 const typeOf = e => S.prefs.types.find(t => t.id === e.type) || (e.type ? null : S.prefs.types.find(t => t.color === e.color)) || null;
 const evColor = e => typeOf(e)?.color || e.color || '#5a6878';
@@ -1004,6 +1043,7 @@ function applyPrefs() {
   root.setProperty('--hol-bg', `rgba(${r},${g},${b},${a})`);
   root.setProperty('--obs-bg', `rgba(${r},${g},${b},${(a * 0.5).toFixed(3)})`);
   root.setProperty('--hol-ink', `color-mix(in srgb, ${S.prefs.holColor} 62%, var(--ink))`);
+  applyBg();
   renderLegend();
 }
 function renderLegend() {
@@ -1038,7 +1078,7 @@ function renderYear() {
       const bands = [...(h ? [h.observed ? 'var(--obs-bg)' : 'var(--hol-bg)'] : []), ...typeBands].slice(0, 4);
       // holiday-only days keep their class shading; days with a shaded event type get side-by-side bands
       const bg = typeBands.length
-        ? ` style="background:linear-gradient(90deg,${bands.map((b, j) => `${b} ${(j * 100 / bands.length).toFixed(2)}% ${((j + 1) * 100 / bands.length).toFixed(2)}%`).join(',')}),var(--paper)"` : '';
+        ? ` style="background:linear-gradient(90deg,${bands.map((b, j) => `${b} ${(j * 100 / bands.length).toFixed(2)}% ${((j + 1) * 100 / bands.length).toFixed(2)}%`).join(',')}),var(--cellbase,var(--paper))"` : '';
       const shown = list.slice(0, 3).map(e => `<span class="chip${sizeOf(e) !== 2 ? ' s' + sizeOf(e) : ''}"${e.dayCount > 1 ? ` title="${esc(dayTitle(e))}"` : ''}><b style="background:${evColor(e)}"></b><span>${esc(e.title)}</span></span>`).join('');
       const more = list.length > 3 ? `<span class="more">+${list.length - 3} more</span>` : '';
       const label = `${WEEKDAYS[wd]}, ${MONTHS[m]} ${d}${h ? ', ' + h.name : ''}${list.length ? `, ${list.length} event${list.length > 1 ? 's' : ''}` : ''}${conf ? `, ${conf} on a holiday` : ''}`;
@@ -1437,6 +1477,119 @@ $('#commandView').addEventListener('click', e => {
 });
 addEventListener('scroll', hideTip, { passive: true });
 
+/* ---------- calendar background ---------- */
+const BG_KEY = 'yearplanner.bgimg'; // the picture itself stays in this browser (too big to sync with settings)
+let bgImg = null; try { bgImg = JSON.parse(localStorage.getItem(BG_KEY) || 'null'); } catch {}
+const bgSet = () => { const b = S.prefs.bg || {}; return b.kind === 'color' || (b.kind === 'image' && !!bgImg?.src); };
+const imgEls = new Map();
+// an <img> for a data URL, shared, so the preview can draw it straight away once loaded
+function bgImgEl(src) {
+  if (!src) return null;
+  let im = imgEls.get(src);
+  if (!im) { im = new Image(); im.onload = () => queuePreview(); im.src = src; imgEls.set(src, im); }
+  return im;
+}
+const creditText = c => c ? `Background: ${c.title}${c.artist ? ' by ' + c.artist : ''}${c.license ? ' (' + c.license + ')' : ''}${c.source ? ', ' + c.source : ''}` : '';
+let bgApplied = '';
+function applyBg() {
+  const b = S.prefs.bg || {}, el = $('#yearView'), on = bgSet();
+  const wash = `color-mix(in srgb, var(--paper) ${b.fade ?? 70}%, transparent)`;
+  const css = !on ? '' : b.kind === 'color' ? `linear-gradient(${wash},${wash}), ${b.color}` : `linear-gradient(${wash},${wash}), url("${bgImg.src}") center / cover no-repeat`;
+  if (css !== bgApplied) { el.style.background = css; bgApplied = css; } // the picture is big: only touch the style when it changes
+  el.classList.toggle('hasbg', on);
+  const cv = $('#bgCreditView'), c = on && b.kind === 'image' ? b.credit : null;
+  cv.hidden = !c; cv.replaceChildren();
+  if (c) { cv.append('Background: '); const a = document.createElement(c.url ? 'a' : 'span'); a.textContent = c.title; if (c.url) { a.href = c.url; a.target = '_blank'; a.rel = 'noopener'; } cv.append(a, `${c.artist ? ' by ' + c.artist : ''}${c.license ? ', ' + c.license : ''}${c.source ? ', ' + c.source : ''}`); }
+  $('#xBgRow').hidden = !on;
+}
+// what the PDF needs: color as RGB, or the picture (grey for black-and-white prints) with its size and credit line
+const grayCache = new Map();
+function bgForPrint(gray) {
+  const b = S.prefs.bg || {}; if (!bgSet()) return null;
+  const fade = Math.min(.95, Math.max(0, (b.fade ?? 70) / 100));
+  if (b.kind === 'color') { let rgb = hexRgb(b.color); if (gray) { const l = Math.round(.299 * rgb[0] + .587 * rgb[1] + .114 * rgb[2]); rgb = [l, l, l]; } return { kind: 'color', rgb, fade }; }
+  let src = bgImg.src;
+  if (gray) {
+    if (!grayCache.has(src)) {
+      const im = bgImgEl(src); if (!im.complete || !im.naturalWidth) return null;
+      const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+      const x = c.getContext('2d'); x.filter = 'grayscale(1)'; x.drawImage(im, 0, 0); grayCache.set(src, c.toDataURL('image/jpeg', .85));
+    }
+    src = grayCache.get(src);
+  }
+  const c = b.credit;
+  return { kind: 'image', src, w: bgImg.w, h: bgImg.h, fade, alias: 'bg' + (gray ? 'g' : '') + bgImg.at, credit: c && c.needs !== false ? creditText(c) : '' };
+}
+// shrink a picture to at most `max` pixels on its longest side and store it as a JPEG
+async function storeBgImage(blob, credit) {
+  const bmp = await createImageBitmap(blob);
+  for (const [max, q] of [[2400, .85], [1600, .78], [1100, .72]]) {
+    const k = Math.min(1, max / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0, c.width, c.height);
+    const img = { src: c.toDataURL('image/jpeg', q), w: c.width, h: c.height, at: Date.now().toString(36) };
+    try { localStorage.setItem(BG_KEY, JSON.stringify(img)); bgImg = img; setPref({ bg: { ...S.prefs.bg, kind: 'image', credit } }); return; }
+    catch { /* browser storage full: try smaller */ }
+  }
+  throw new Error('storage');
+}
+const BG_SWATCHES = ['#dbe7f3', '#e3f0e1', '#f6ead8', '#f3dfe6', '#e6e1f3', '#efe9dc', '#d9ecee', '#ececec'];
+function syncBgUI() {
+  const b = S.prefs.bg || {}, kind = b.kind === 'image' && !bgImg?.src ? 'image' : b.kind || 'none';
+  setRadio('bgKind', kind);
+  $('#bgColorBox').hidden = kind !== 'color'; $('#bgPicBox').hidden = kind !== 'image'; $('#bgFadeRow').hidden = kind === 'none';
+  $('#sBgColor').value = b.color || '#dbe7f3'; $('#sBgFade').value = b.fade ?? 70; $('#sBgFadeVal').textContent = (b.fade ?? 70) + '%';
+  if (!$('#bgSwatches').children.length) $('#bgSwatches').innerHTML = BG_SWATCHES.map(c => `<button type="button" style="--c:${c}" data-c="${c}" aria-label="Use ${c}"></button>`).join('');
+  $('#bgNow').hidden = !bgImg?.src;
+  if (bgImg?.src) { $('#bgThumb').src = bgImg.src; $('#bgCredit').textContent = b.credit ? creditText(b.credit) : 'Your picture.'; }
+  if (kind === 'image' && !bgImg?.src && !$('#bgMsg').textContent) $('#bgMsg').textContent = 'Upload a picture or search for one to use it.';
+}
+$$('input[name=bgKind]').forEach(i => i.onchange = () => { $('#bgMsg').textContent = ''; setPref({ bg: { ...S.prefs.bg, kind: radioVal('bgKind') } }); });
+$('#sBgColor').oninput = e => setPref({ bg: { ...S.prefs.bg, kind: 'color', color: e.target.value } });
+$('#bgSwatches').onclick = e => { const c = e.target.closest('[data-c]')?.dataset.c; if (c) setPref({ bg: { ...S.prefs.bg, kind: 'color', color: c } }); };
+$('#sBgFade').oninput = e => setPref({ bg: { ...S.prefs.bg, fade: +e.target.value } });
+$('#bgFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const msg = $('#bgMsg'); msg.className = 'msg'; msg.textContent = 'Preparing your picture…';
+  if (f.size > 40 * 1024 * 1024) { msg.className = 'msg err'; msg.textContent = 'That picture is over 40 MB. Choose a smaller one.'; return; }
+  try { await storeBgImage(f, null); msg.textContent = 'Picture set as the background.'; }
+  catch (err) { msg.className = 'msg err'; msg.textContent = err.message === 'storage' ? 'Your browser’s storage is full, so the picture couldn’t be saved.' : 'That file couldn’t be read as a picture. Try a JPG or PNG.'; }
+};
+// Wikimedia Commons: free-to-use photos, searched straight from the browser (no account or key)
+const stripTags = h => { const d = document.createElement('div'); d.innerHTML = String(h || ''); return d.textContent.replace(/\s+/g, ' ').trim(); };
+let bgHits = [];
+$('#bgSearchForm').onsubmit = async e => {
+  e.preventDefault();
+  const q = $('#bgQ').value.trim(), msg = $('#bgMsg'), grid = $('#bgResults'); if (!q) return;
+  msg.className = 'msg'; msg.textContent = 'Searching…'; grid.replaceChildren();
+  const url = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=24' +
+    '&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=360&iiextmetadatafilter=LicenseShortName|Artist|ObjectName|AttributionRequired|Credit' +
+    '&gsrsearch=' + encodeURIComponent(q + ' filetype:bitmap');
+  try {
+    const r = await fetch(url); if (!r.ok) throw new Error(r.status);
+    const j = await r.json(); if (j.error) throw new Error(j.error.code);
+    bgHits = Object.values(j.query?.pages || {}).sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).map(pg => {
+      const ii = pg.imageinfo?.[0], m = ii?.extmetadata || {};
+      if (!ii || !/^image\/(jpeg|png|webp)$/.test(ii.mime) || ii.width < 800) return null;
+      return { thumb: ii.thumburl, url: ii.url, w: ii.width, page: ii.descriptionurl,
+        credit: { title: stripTags(m.ObjectName?.value) || pg.title.replace(/^File:/, '').replace(/\.\w+$/, ''), artist: stripTags(m.Artist?.value).slice(0, 80),
+          license: stripTags(m.LicenseShortName?.value), url: ii.descriptionurl, source: 'Wikimedia Commons', needs: m.AttributionRequired?.value !== 'false' } };
+    }).filter(Boolean);
+    msg.textContent = bgHits.length ? `${plural(bgHits.length, 'picture')}. Choose one to use it.` : 'No pictures found. Try other words.';
+    grid.replaceChildren(...bgHits.map((h, i) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.i = i; b.title = creditText(h.credit); const im = document.createElement('img'); im.src = h.thumb; im.alt = h.credit.title; im.loading = 'lazy'; b.append(im); return b; }));
+  } catch (err) { msg.className = 'msg err'; msg.textContent = 'The picture search isn’t answering right now. Try again in a minute, or upload your own picture.'; }
+};
+$('#bgResults').onclick = async e => {
+  const b = e.target.closest('[data-i]'); if (!b) return;
+  const h = bgHits[+b.dataset.i], msg = $('#bgMsg'); msg.className = 'msg'; msg.textContent = 'Downloading the picture…';
+  // a 2400-pixel version where Wikimedia offers one, else the original
+  const big = h.w > 2400 && /\/thumb\//.test(h.thumb) ? h.thumb.replace(/\/\d+px-/, '/2400px-') : h.url;
+  try {
+    let r = await fetch(big); if (!r.ok && big !== h.url) r = await fetch(h.url); if (!r.ok) throw new Error(r.status);
+    await storeBgImage(await r.blob(), h.credit); msg.textContent = 'Picture set as the background.';
+  } catch (err) { msg.className = 'msg err'; msg.textContent = err.message === 'storage' ? 'Your browser’s storage is full, so the picture couldn’t be saved.' : 'That picture couldn’t be downloaded. Try another one.'; }
+};
+
 /* ---------- routing ---------- */
 function route() {
   const h = location.hash.slice(1);
@@ -1523,6 +1676,7 @@ async function initStore() {
 
 /* ---------- settings UI ---------- */
 function syncSettingsUI() {
+  syncBgUI();
   syncHolidayUI(); $('#sHolColor').value = S.prefs.holColor;
   $('#sStr').value = S.prefs.holStr; $('#sStrVal').textContent = S.prefs.holStr + '%';
   $('#sWeekend').checked = S.prefs.weekend;
@@ -1734,6 +1888,9 @@ function yearGeometry(w, h, o) {
 // Stands in for jsPDF when previewing: the same drawing calls land on a canvas, and text is measured by a real
 // jsPDF document so line breaks and "..." cuts match the download exactly.
 class CanvasDoc {
+  GState = class { constructor(o) { Object.assign(this, o); } };
+  setGState(g) { this.c.globalAlpha = g.opacity ?? 1; }
+  addImage(src, fmt, x, y, w, h) { const im = bgImgEl(src); if (im?.complete && im.naturalWidth) this.c.drawImage(im, x, y, w, h); }
   constructor(canvas, scale) {
     this.m = CanvasDoc.measure ||= new window.jspdf.jsPDF({ unit: 'pt', format: [612, 792] });
     this.c = canvas.getContext('2d'); this.c.setTransform(scale, 0, 0, scale, 0, 0);
@@ -1804,7 +1961,9 @@ function buildPDF(o, view) {
     const hh = hol.get(k), list = ev[k] || [], we = wd === 0 || wd === 6;
     let bands = [...(hh ? [hh.observed ? OBS : HOL] : []), ...(o.typeShade ? shadedTypes(list).map(t => mixWhite(t.color, S.prefs.typeStr / 100)) : [])].slice(0, 4);
     if (!bands.length && S.prefs.weekend && we) bands = [WE];
+    if (BG && bands.length) doc.setGState(new doc.GState({ opacity: .72 })); // shading lets the background show through
     bands.forEach((b, j) => { F(b); doc.rect(cx + cw * j / bands.length, cy, cw / bands.length + (j < bands.length - 1 ? .2 : 0), ch, 'F'); });
+    if (BG && bands.length) doc.setGState(new doc.GState({ opacity: 1 }));
     D(LINE); doc.rect(cx, cy, cw, ch, 'S');
     const pd = c.pd;
     doc.setFont('helvetica', 'bold'); doc.setFontSize(c.numSz); T(hh ? HINK : we ? MUT : INK);
@@ -1871,7 +2030,20 @@ function buildPDF(o, view) {
     }
   }
 
+  // the calendar background: a color, or a picture cropped to fill the page, under a white wash
+  const BG = o.bg !== false ? bgForPrint(o.gray) : null;
+  function paintBg() {
+    if (!BG) return;
+    if (BG.kind === 'color') { F(BG.rgb.map(v => Math.round(v + (255 - v) * BG.fade))); doc.rect(0, 0, w, h, 'F'); }
+    else {
+      const k = Math.max(w / BG.w, h / BG.h), iw = BG.w * k, ih = BG.h * k;
+      doc.addImage(BG.src, 'JPEG', (w - iw) / 2, (h - ih) / 2, iw, ih, BG.alias, 'FAST');
+      if (BG.fade > 0) { doc.setGState(new doc.GState({ opacity: BG.fade })); F(WHITE); doc.rect(0, 0, w, h, 'F'); doc.setGState(new doc.GState({ opacity: 1 })); }
+    }
+    if (BG.credit) { doc.setFont('helvetica', 'normal'); doc.setFontSize(Math.max(5, 6 * s)); T(MUT); doc.text(pdfText(BG.credit), w - M, h - Math.max(6, M * .35), { align: 'right' }); }
+  }
   function yearPageDraw() {
+    paintBg();
     doc.setFont('helvetica', 'bold'); doc.setFontSize(30 * s); T(INK);
     doc.text(pdfText(pLabel()), M, M + 24 * s);
     const yw = doc.getTextWidth(pdfText(pLabel()));
@@ -1909,6 +2081,7 @@ function buildPDF(o, view) {
   }
 
   function monthPageDraw(m) {
+    paintBg();
     const L = M + inner, R = w - M, W = R - L, ny = M + 9 * s;
     navLink('< Year overview', L, ny, yearPage);
     let rx = R;
@@ -2363,13 +2536,13 @@ function readExport() {
   let from = +$('#xFrom').value, to = +$('#xTo').value; if (from > to) [from, to] = [to, from];
   return { year: $('#xYear').checked, months: $('#xMonths').checked, days: $('#xDays').value, dayLayout: $('#xDayLayout').value, from, to, ys: rangeYs,
     size: $('#xSize').value, cw: parseFloat($('#xCW').value), ch: parseFloat($('#xCH').value), cu: $('#xCU').value,
-    orient: radioVal('xo'), margin: radioVal('xm'), textSize: radioVal('xt') || 'standard', evTitles: $('#xEvTitles').checked, typeShade: $('#xTypeShade').checked, weekNums: $('#xWeekNums').checked, gray: $('#xGray').checked, bookmarks: $('#xBookmarks').checked };
+    orient: radioVal('xo'), margin: radioVal('xm'), textSize: radioVal('xt') || 'standard', evTitles: $('#xEvTitles').checked, typeShade: $('#xTypeShade').checked, weekNums: $('#xWeekNums').checked, gray: $('#xGray').checked, bookmarks: $('#xBookmarks').checked, bg: $('#xBg').checked };
 }
 function writeExport(o) {
   $('#xYear').checked = o.year; $('#xMonths').checked = o.months; $('#xDays').value = o.days; $('#xDayLayout').value = o.dayLayout;
   $('#xFrom').value = o.from; $('#xTo').value = o.to; rangeYs = o.ys || 0; if (PAPER[o.size] || o.size === 'custom') $('#xSize').value = o.size;
   $('#xCW').value = o.cw; $('#xCH').value = o.ch; $('#xCU').value = o.cu;
-  setRadio('xo', o.orient); setRadio('xm', o.margin); setRadio('xt', o.textSize || 'standard'); $('#xEvTitles').checked = o.evTitles; $('#xTypeShade').checked = o.typeShade !== false; $('#xWeekNums').checked = !!o.weekNums; $('#xGray').checked = o.gray; $('#xBookmarks').checked = o.bookmarks;
+  setRadio('xo', o.orient); setRadio('xm', o.margin); setRadio('xt', o.textSize || 'standard'); $('#xEvTitles').checked = o.evTitles; $('#xTypeShade').checked = o.typeShade !== false; $('#xWeekNums').checked = !!o.weekNums; $('#xGray').checked = o.gray; $('#xBookmarks').checked = o.bookmarks; $('#xBg').checked = o.bg !== false;
 }
 function matchPreset() {
   const o = readExport(), full = o.from === 0 && o.to === 11;
@@ -3323,7 +3496,7 @@ async function runRestore() {
 
 /* --- wiring --- */
 $('#openOutlook').onclick = () => { $('#olMsg').textContent = ''; $('#olExpMsg').textContent = ''; $('#bkMsg').textContent = ''; $('#rsMsg').textContent = ''; updateBackupSummary(); showRestorePreview(); showUndo(); updateOutlookExport(); if (olFile) showImportPreview(); open('outlook'); };
-$$('input[name=olTab]').forEach(i => i.onchange = () => { const t = radioVal('olTab'); $('#olImport').hidden = t !== 'import'; $('#olExport').hidden = t !== 'export'; $('#olBackup').hidden = t !== 'backup'; $('#olBdays').hidden = t !== 'bdays'; if (t === 'bdays') { showBdays(); showBdUndo(); } updateOutlookExport(); updateBackupSummary(); showRestorePreview(); showUndo(); });
+$$('input[name=olTab]').forEach(i => i.onchange = () => { const t = radioVal('olTab'); $('#outlook .drawer').scrollTop = 0; $('#olImport').hidden = t !== 'import'; $('#olExport').hidden = t !== 'export'; $('#olBackup').hidden = t !== 'backup'; $('#olBdays').hidden = t !== 'bdays'; if (t === 'bdays') { showBdays(); showBdUndo(); } updateOutlookExport(); updateBackupSummary(); showRestorePreview(); showUndo(); });
 $('#olFile').onchange = e => readImportFile(e.target.files[0]);
 const drop = $('#olDrop');
 ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
