@@ -233,6 +233,65 @@ input[type=number]{border:1px solid var(--line);border-radius:7px;background:var
 .summary b{font-variant-numeric:tabular-nums}
 .summary .warn{display:block;color:var(--muted);font-size:12px;margin-top:4px}
 .msg.err{color:var(--danger)}
+/* command center */
+.cc{display:flex;flex-direction:column;gap:16px}
+.cchead{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}
+.cctitle{font-family:var(--f-display);font-weight:800;font-size:26px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--ink);padding:2px 6px;margin-left:-7px;min-width:0;width:min(100%,22ch)}
+.cctitle:hover{border-color:var(--line)}
+.cctitle:focus{border-color:var(--focus);background:var(--paper);outline:none}
+.ccgrid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px}
+.ccgrid>.panel{grid-column:span 6}
+.ccgrid>.panel.wide{grid-column:1/-1}
+@media (max-width:900px){.ccgrid>.panel{grid-column:1/-1}}
+.tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+@media (max-width:900px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{background:var(--paper);border-radius:10px;box-shadow:var(--shadow);padding:12px 14px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.tile .tl{font-size:12px;font-weight:600;color:var(--muted)}
+.tile .tv{font-size:28px;font-weight:700;line-height:1.15}
+.tile.hero .tv{font-size:48px}
+.tile .td{font-size:12px;color:var(--muted)}
+.tile.warn .tv{color:var(--warn)}
+.ccsub{font-size:12px;color:var(--muted);margin:-6px 0 10px}
+.mchart{display:grid;grid-template-columns:28px minmax(0,1fr);gap:0 6px}
+.mticks{position:relative;height:180px}
+.mticks span{position:absolute;right:0;transform:translateY(50%);font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.mplot{position:relative;height:180px;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));align-items:end;border-bottom:1px solid var(--line)}
+.mplot .grid{position:absolute;left:0;right:0;border-top:1px solid var(--line-soft);pointer-events:none}
+.mcol{position:relative;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+.mstack{display:flex;flex-direction:column-reverse;gap:2px;width:min(24px,70%)}
+.mseg{display:block;width:100%;border:0;padding:0;background:var(--c)}
+.mstack .mseg:last-child{border-radius:4px 4px 0 0}
+.mseg:hover,.mseg:focus-visible,.wcell:hover,.wcell:focus-visible,.sblock:hover,.sblock:focus-visible{filter:brightness(1.12);outline:2px solid var(--ink);outline-offset:1px}
+.mtot{font-size:11px;font-weight:600;color:var(--ink);margin-bottom:3px;font-variant-numeric:tabular-nums}
+.mlabels{grid-column:2;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));font-size:11px;color:var(--muted);text-align:center;padding-top:4px}
+.ckey{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;margin-top:10px}
+.ckey span{display:inline-flex;align-items:center;gap:6px}
+.ckey i{width:10px;height:10px;border-radius:2px;background:var(--c);flex:none}
+.sbar{display:flex;gap:2px;height:28px}
+.sblock{border:0;padding:0 6px;border-radius:4px;background:var(--c);color:var(--t);font-size:12px;font-weight:600;text-align:left;overflow:hidden;white-space:nowrap;min-width:0}
+.wstrip{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:2px}
+.wcell{border:0;padding:0;height:34px;border-radius:3px;background:var(--c)}
+.wlabels{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:2px;font-size:10px;color:var(--muted);margin-top:3px;font-variant-numeric:tabular-nums}
+.wscale{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);margin-top:8px}
+.wscale i{width:18px;height:10px;border-radius:2px;background:var(--c)}
+.cclist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.cclist li{border-top:1px solid var(--line-soft)}
+.cclist li:first-child{border-top:0}
+.cclist button{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:2px 10px;align-items:center;width:100%;border:0;background:none;padding:7px 2px;text-align:left;color:var(--ink)}
+.cclist button:hover{background:var(--bg)}
+.cclist i{width:10px;height:10px;border-radius:50%;background:var(--c)}
+.cclist b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cclist small{grid-column:2/-1;color:var(--muted);font-size:12px}
+.cclist em{font-style:normal;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.ccmap{height:340px;border-radius:8px;border:1px solid var(--line);margin-bottom:10px;z-index:0}
+.ccmap[hidden]{display:none}
+.ttip{position:fixed;z-index:60;pointer-events:none;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:6px 9px;font-size:12px;max-width:260px}
+.ttip b{display:block;font-size:14px}
+.ttip span{color:var(--muted)}
+.cctable{border-collapse:collapse;font-size:12px;width:100%;margin-top:8px;font-variant-numeric:tabular-nums}
+.cctable th,.cctable td{border-bottom:1px solid var(--line-soft);padding:4px 6px;text-align:right}
+.cctable th:first-child,.cctable td:first-child{text-align:left}
+details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-top:10px;cursor:pointer}
 @media (prefers-reduced-motion:no-preference){.btn,.cell,.ev{transition:background-color .12s,border-color .12s,box-shadow .12s}}
 </style>
 
@@ -246,6 +305,7 @@ input[type=number]{border:1px solid var(--line);border-radius:7px;background:var
       <button class="btn ghost" id="todayBtn">Today</button>
       <button class="btn ghost icon" id="nextY" aria-label="Next year"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 3 5 5-5 5"/></svg></button>
     </div>
+    <button class="btn" id="openCommand"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2.5 13.5V8M6.5 13.5V3M10.5 13.5V6M14 13.5H1.5"/></svg>Command Center</button>
     <button class="btn" id="openSettings"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2.5 4h11M2.5 8h11M2.5 12h11"/><circle cx="10.5" cy="4" r="1.6" fill="var(--paper)"/><circle cx="5.5" cy="8" r="1.6" fill="var(--paper)"/><circle cx="9" cy="12" r="1.6" fill="var(--paper)"/></svg>Settings</button>
     <button class="btn" id="openOutlook"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5h9.5L10 3M13 10.5H3.5L6 13"/></svg>Import &amp; export</button>
     <button class="btn primary" id="openExport"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 2v8m-3.5-3L8 10.5 11.5 7M3 13.5h10"/></svg>Export PDF</button>
@@ -254,6 +314,26 @@ input[type=number]{border:1px solid var(--line);border-radius:7px;background:var
   <div class="legend" id="legend" aria-label="Shading key"></div>
   <div class="alert" id="yearAlert" hidden role="status"></div>
   <main id="yearView" class="sheet"><div class="year" id="yearGrid"></div></main>
+
+  <main id="commandView" class="cc" hidden>
+    <div class="cchead">
+      <input class="cctitle" id="ccTitle" maxlength="60" aria-label="Name of this view (click to rename)" title="Click to rename">
+      <span class="note" id="ccRange"></span>
+    </div>
+    <div class="tiles" id="ccTiles"></div>
+    <div class="ccgrid">
+      <section class="panel wide"><h3>Events by month</h3><p class="ccsub">Each event counts once, in the month it starts.</p><div id="ccMonths"></div></section>
+      <section class="panel"><h3>Event types</h3><p class="ccsub">Share of the year's events.</p><div id="ccTypes"></div></section>
+      <section class="panel"><h3>Week by week</h3><p class="ccsub" id="ccWeeksSub"></p><div id="ccWeeks"></div></section>
+      <section class="panel"><h3>Next up</h3><ul class="cclist" id="ccNext"></ul></section>
+      <section class="panel"><h3>Longest trips and multi-day events</h3><ul class="cclist" id="ccLong"></ul></section>
+      <section class="panel wide"><h3>Places</h3>
+        <label class="check" style="margin-bottom:8px"><input type="checkbox" id="ccMapOn"> Show a map (sends place names to OpenStreetMap to find them)</label>
+        <div class="ccmap" id="ccMap" hidden></div><p class="note" id="ccMapMsg"></p>
+        <ul class="cclist" id="ccPlaces"></ul></section>
+    </div>
+  </main>
+  <div class="ttip" id="ccTip" hidden></div>
 
   <main id="dayView" hidden>
     <div class="dayhead">
@@ -303,7 +383,8 @@ input[type=number]{border:1px solid var(--line);border-radius:7px;background:var
           <div class="field"><label class="lbl" for="fType">Type</label>
             <div class="row" style="align-items:center;flex-wrap:nowrap"><span class="typedot" id="fTypeDot"></span><select id="fType"></select></div>
             <button type="button" class="linkbtn" id="editTypes">Edit types and colors</button></div>
-          <label class="field"><span>Notes</span><textarea id="fNotes" maxlength="4000" placeholder="Location, details, reminders…"></textarea></label>
+          <label class="field"><span>Location</span><input type="text" id="fLoc" maxlength="200" placeholder="e.g. Lisbon, Portugal"></label>
+          <label class="field"><span>Notes</span><textarea id="fNotes" maxlength="4000" placeholder="Details, reminders…"></textarea></label>
           <div class="subbox" id="moveBox" hidden>
             <span class="lbl" id="moveLbl">Move this event</span>
             <div class="inline"><button type="button" class="btn" data-move="-1" id="moveBefore">Workday before</button><button type="button" class="btn" data-move="1" id="moveAfter">Workday after</button></div>
@@ -351,6 +432,7 @@ input[type=number]{border:1px solid var(--line);border-radius:7px;background:var
       <span class="note">Events keep their own time zone; times are shown converted to this one.</span></div>
     <div class="field"><span class="lbl">Week starts on</span>
       <div class="seg"><label><input type="radio" name="ws" value="0" checked><span>Sunday</span></label><label><input type="radio" name="ws" value="1"><span>Monday</span></label></div></div>
+    <label class="field"><span>Command Center name</span><input type="text" id="sCcTitle" maxlength="60" placeholder="Commander's View"></label>
     <label class="check"><input type="checkbox" id="sWeekNums"> Show week numbers</label>
     <span class="note">Weeks starting Sunday: week 1 is the week with January 1. Weeks starting Monday: ISO 8601 weeks, as used in Europe.</span>
     <div class="field"><label class="lbl" for="sYearStart">Year starts in</label><select id="sYearStart"></select>
@@ -597,7 +679,7 @@ function normalizePrefs(p) {
   delete out.holSet;
   return out;
 }
-const DEFAULT_PREFS = { hol: makeHol('OR'), holColor: '#3a78b8', holStr: 30, weekend: true, weekStart: 0, weekNums: false, displayTz: '', types: DEFAULT_TYPES, typeShade: true, typeStr: 30 };
+const DEFAULT_PREFS = { hol: makeHol('OR'), holColor: '#3a78b8', holStr: 30, weekend: true, weekStart: 0, weekNums: false, ccTitle: "Commander's View", mapOn: false, displayTz: '', types: DEFAULT_TYPES, typeShade: true, typeStr: 30 };
 // an event's type; older events saved before types existed are matched by their color
 const typeOf = e => S.prefs.types.find(t => t.id === e.type) || (e.type ? null : S.prefs.types.find(t => t.color === e.color)) || null;
 const evColor = e => typeOf(e)?.color || e.color || '#5a6878';
@@ -740,7 +822,10 @@ function seriesDates(e, fromKey, toKey) {
   }
   return out;
 }
-const OCC_FIELDS = ['title', 'notes', 'type', 'color'];
+const OCC_FIELDS = ['title', 'notes', 'type', 'color', 'location'];
+// an event's place: its Location field, or a "Location: …" first line in its notes (older Outlook imports)
+const locOf = e => (e.location ?? splitLocation(e.notes).loc ?? '').trim();
+const notesOf = e => e.location !== undefined ? (e.notes || '') : splitLocation(e.notes).desc;
 const MAX_SPAN = 366;
 const spanOf = (e, ex) => Math.min(MAX_SPAN, Math.max(1, ex?.days ?? e.days ?? 1));
 // the longest span any occurrence of an event can have, so ranges can look back far enough to catch it
@@ -966,7 +1051,7 @@ function fillForm(e) {
   $('#fAllDay').checked = !!e?.allDay;
   $('#fStart').value = (e ? e.wall.start : '') || '09:00'; $('#fEnd').value = (e ? e.wall.end : '') || '10:00';
   $('#fLast').min = e ? e.wall.date : S.day; $('#fLast').value = e ? e.wall.last : S.day;
-  $('#fNotes').value = e?.notes || '';
+  $('#fLoc').value = e ? locOf(e) : ''; $('#fNotes').value = e ? notesOf(e) : '';
   renderTypeSelect(e ? (typeOf(e)?.id || '') : (S.lastType && S.prefs.types.some(t => t.id === S.lastType) ? S.lastType : S.prefs.types[0]?.id || ''));
   if (!$('#fTz').options.length) $('#fTz').innerHTML = tzOptions();
   $('#fTz').value = base?.tz || LOCAL_TZ;
@@ -1069,6 +1154,223 @@ function findOcc(id, occKey, dateKey) {
 }
 function disarm() { const b = $('#delBtn'); b.classList.remove('armed'); b.textContent = 'Delete'; $('#delChoices').hidden = true; }
 
+/* ---------- command center ---------- */
+const TIP = () => $('#ccTip');
+function showTip(el, value, label, extra = '') {
+  // values lead, labels follow; untrusted names go in via textContent
+  const t = TIP(); t.replaceChildren();
+  const b = document.createElement('b'); b.textContent = value; t.append(b);
+  const s1 = document.createElement('span'); s1.textContent = label; t.append(s1);
+  if (extra) { t.append(document.createElement('br')); const s2 = document.createElement('span'); s2.textContent = extra; t.append(s2); }
+  t.hidden = false;
+  const r = el.getBoundingClientRect(), tw = t.offsetWidth, th = t.offsetHeight;
+  t.style.left = Math.max(8, Math.min(innerWidth - tw - 8, r.left + r.width / 2 - tw / 2)) + 'px';
+  t.style.top = (r.top - th - 8 < 8 ? r.bottom + 8 : r.top - th - 8) + 'px';
+}
+const hideTip = () => { TIP().hidden = true; };
+function wireTips(root) {
+  root.querySelectorAll('[data-tv]').forEach(el => {
+    const on = () => showTip(el, el.dataset.tv, el.dataset.tl, el.dataset.tx || '');
+    el.addEventListener('pointerenter', on); el.addEventListener('focus', on);
+    el.addEventListener('pointerleave', hideTip); el.addEventListener('blur', hideTip);
+  });
+}
+const NO_TYPE = { id: '', name: 'No type', color: '#8a94a3' };
+const ccTypes = () => [...S.prefs.types, NO_TYPE];
+const typeKey = e => typeOf(e)?.id || '';
+// white or near-black text on a colored fill, by the fill's luminance
+const inkOn = hex => { const [r, g, b] = hexRgb(hex).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b > .4 ? '#141a22' : '#ffffff'; };
+// clean axis steps (1, 2, 5, 10, 20…) with about four gridlines
+const niceStep = v => { const p = 10 ** Math.floor(Math.log10(Math.max(1, v))), n = v / p; return Math.max(1, (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p); };
+const shortRange = (a, b) => a === b ? fmtDay(a) : `${fmtDay(a)} to ${fmtDay(b)}`;
+
+function commandData() {
+  const [from, to] = pRange(), days = byDate(), occs = expandAll(from, to);
+  const starts = occs.filter(o => startsIn(o, from, to));
+  const busy = Object.keys(days).filter(k => days[k].length).length;
+  const away = Object.keys(days).filter(k => days[k].some(v => v.dayCount > 1)).length;
+  const hol = [...pHolidays()].filter(([k]) => k >= from && k <= to).length;
+  const onHol = yearConflicts().length;
+  // events per planner month, split by type
+  const months = Array.from({ length: 12 }, () => ({}));
+  for (const o of starts) { const t = typeKey(o), m = months[pIndex(o.date)]; m[t] = (m[t] || 0) + 1; }
+  const byType = {}; for (const o of starts) byType[typeKey(o)] = (byType[typeKey(o)] || 0) + 1;
+  return { from, to, days, occs, starts, busy, away, hol, onHol, months, byType };
+}
+
+function renderCommand() {
+  if (S.view !== 'command') return;
+  const D = commandData(), total = D.starts.length, nDays = daysBetween(D.from, D.to) + 1;
+  if (document.activeElement !== $('#ccTitle')) $('#ccTitle').value = S.prefs.ccTitle || "Commander's View";
+  $('#yTitle').textContent = pLabel();
+  $('#ccRange').textContent = `${fmtShort(D.from)} to ${fmtShort(D.to)}`;
+  // tiles: one hero figure, then supporting numbers
+  const tile = (label, value, detail, cls = '') => `<div class="tile ${cls}"><span class="tl">${label}</span><span class="tv">${value.toLocaleString()}</span><span class="td">${detail}</span></div>`;
+  $('#ccTiles').innerHTML = tile('Events', total, `starting in ${esc(pLabel())}`, 'hero') +
+    tile('Busy days', D.busy, `of ${nDays} days have something on`) +
+    tile('Days away', D.away, 'covered by multi-day events') +
+    tile('Holidays', D.hol, 'days off on the holiday list') +
+    tile(D.onHol ? '⚠ On a holiday' : 'On a holiday', D.onHol, D.onHol ? 'events to review' : 'none to review', D.onHol ? 'warn' : '');
+  renderMonthChart(D); renderTypeBar(D); renderWeekStrip(D); renderLists(D); renderPlaces(D);
+}
+
+function renderMonthChart(D) {
+  const types = ccTypes().filter(t => D.byType[t.id]), tot = D.months.map(m => Object.values(m).reduce((a, b) => a + b, 0));
+  const top = Math.max(1, ...tot), stepV = niceStep(top / 4), max = Math.ceil(top / stepV) * stepV, ticks = Array.from({ length: max / stepV + 1 }, (_, i) => i * stepV);
+  const mname = i => MONTHS[pMonth(S.year, i).m];
+  const cols = D.months.map((m, i) => {
+    const segs = types.filter(t => m[t.id]).map(t => `<button type="button" class="mseg" style="--c:${t.color};height:${(m[t.id] / max * 156).toFixed(1)}px" data-tv="${m[t.id]} event${m[t.id] > 1 ? 's' : ''}" data-tl="${esc(t.name)}" data-tx="${mname(i)} ${pMonth(S.year, i).y}" aria-label="${esc(t.name)}, ${mname(i)}: ${m[t.id]}"></button>`).join('');
+    return `<div class="mcol">${tot[i] ? `<span class="mtot">${tot[i]}</span>` : ''}<div class="mstack">${segs}</div></div>`;
+  }).join('');
+  const grid = ticks.slice(1).map(v => `<span class="grid" style="bottom:${(v / max * 156).toFixed(1)}px"></span>`).join('');
+  const tickHtml = ticks.map(v => `<span style="bottom:${(v / max * 156).toFixed(1)}px">${Math.round(v)}</span>`).join('');
+  const key = types.length > 1 ? `<div class="ckey">${types.map(t => `<span><i style="--c:${t.color}"></i>${esc(t.name)}</span>`).join('')}</div>` : '';
+  const table = `<details class="ccdet"><summary>Show as a table</summary><div style="overflow-x:auto"><table class="cctable"><thead><tr><th>Month</th>${types.map(t => `<th>${esc(t.name)}</th>`).join('')}<th>Total</th></tr></thead><tbody>${D.months.map((m, i) => `<tr><td>${mname(i)}</td>${types.map(t => `<td>${m[t.id] || 0}</td>`).join('')}<td>${tot[i]}</td></tr>`).join('')}</tbody></table></div></details>`;
+  $('#ccMonths').innerHTML = D.starts.length
+    ? `<div class="mchart"><div class="mticks" style="height:180px">${tickHtml}</div><div class="mplot">${grid}${cols}</div><div class="mlabels">${D.months.map((_, i) => `<span>${mname(i).slice(0, 3)}</span>`).join('')}</div></div>${key}${table}`
+    : '<p class="note">No events in this year yet.</p>';
+  wireTips($('#ccMonths'));
+}
+
+function renderTypeBar(D) {
+  const total = D.starts.length, types = ccTypes().filter(t => D.byType[t.id]).sort((a, b) => D.byType[b.id] - D.byType[a.id]);
+  if (!total) { $('#ccTypes').innerHTML = '<p class="note">No events yet.</p>'; return; }
+  const bar = types.map(t => {
+    const n = D.byType[t.id], pct = Math.round(n / total * 100);
+    return `<button type="button" class="sblock" style="--c:${t.color};--t:${inkOn(t.color)};flex:${n} 1 0" data-tv="${pct}%" data-tl="${esc(t.name)}" data-tx="${plural(n, 'event')}" aria-label="${esc(t.name)}: ${plural(n, 'event')}, ${pct}%" data-pct="${pct}%"></button>`;
+  }).join('');
+  const key = `<div class="ckey">${types.map(t => `<span><i style="--c:${t.color}"></i>${esc(t.name)} <span class="note">${D.byType[t.id]}</span></span>`).join('')}</div>`;
+  $('#ccTypes').innerHTML = `<div class="sbar">${bar}</div>${key}`;
+  // print the share inside a block only when it fits
+  $$('#ccTypes .sblock').forEach(b => { b.textContent = b.dataset.pct; if (b.scrollWidth > b.clientWidth) b.textContent = ''; });
+  wireTips($('#ccTypes'));
+}
+
+function renderWeekStrip(D) {
+  const ws = S.prefs.weekStart, weeks = [];
+  let k = addDays(D.from, -((parse(D.from).getDay() - ws + 7) % 7));
+  for (; k <= D.to; k = addDays(k, 7)) {
+    const seen = new Set();
+    for (let i = 0; i < 7; i++) { const d = addDays(k, i); if (d < D.from || d > D.to) continue; for (const v of D.days[d] || []) seen.add(v.id + '|' + (v.occKey || '')); }
+    weeks.push({ k, n: seen.size, wn: weekNumber(parse(k), ws) });
+  }
+  const max = Math.max(0, ...weeks.map(w => w.n));
+  // sequential: one hue (the accent), lighter for quiet weeks, stronger for busy ones; empty weeks sit on the surface
+  const STEPS = [22, 45, 70, 100], step = n => !n ? -1 : Math.min(3, Math.floor((n - 1) / Math.max(1, max) * 4));
+  const fill = i => i < 0 ? 'var(--line-soft)' : `color-mix(in oklab, var(--accent) ${STEPS[i]}%, var(--paper))`;
+  const today = fmt(new Date());
+  $('#ccWeeksSub').textContent = `Events touching each week, by week number${max ? `. Busiest: ${plural(max, 'event')}` : ''}.`;
+  $('#ccWeeks').innerHTML = `<div class="wstrip" style="--n:${weeks.length}">${weeks.map(w => `<button type="button" class="wcell" style="--c:${fill(step(w.n))}${today >= w.k && today <= addDays(w.k, 6) ? ';box-shadow:inset 0 -3px 0 var(--ink)' : ''}" data-tv="${plural(w.n, 'event')}" data-tl="Week ${w.wn}" data-tx="${shortRange(w.k, addDays(w.k, 6))}" data-go="${w.k < D.from ? D.from : w.k}" aria-label="Week ${w.wn}: ${plural(w.n, 'event')}"></button>`).join('')}</div>` +
+    `<div class="wlabels" style="--n:${weeks.length}">${weeks.map((w, i) => `<span>${i % 4 === 0 ? w.wn : ''}</span>`).join('')}</div>` +
+    `<div class="wscale"><span>Quiet</span>${[-1, 0, 1, 2, 3].map(i => `<i style="--c:${fill(i)}"></i>`).join('')}<span>Busy</span></div>`;
+  wireTips($('#ccWeeks'));
+}
+
+function occItem(o, right, sub) {
+  return `<li><button type="button" data-go="${o.date}" data-id="${esc(o.id)}" data-occ="${esc(o.occKey || '')}"><i style="--c:${evColor(o)}"></i><b>${esc(o.title)}</b><em>${right}</em><small>${sub}</small></button></li>`;
+}
+function renderLists(D) {
+  const today = fmt(new Date()), from = today > D.from ? today : D.from;
+  const next = sortOcc(D.occs.filter(o => o.last >= from && o.date <= D.to).slice()).sort((a, b) => a.date.localeCompare(b.date) || (toMin(a.start) ?? -1) - (toMin(b.start) ?? -1)).slice(0, 6);
+  $('#ccNext').innerHTML = next.length ? next.map(o => occItem(o, o.allDay ? 'All day' : fmtTime(o.start),
+    [shortRange(o.date, o.last), typeOf(o)?.name, locOf(o)].filter(Boolean).map(esc).join(' · '))).join('')
+    : `<li class="note">${today > D.to ? 'This year is over.' : 'Nothing coming up.'}</li>`;
+  const long = D.starts.filter(o => o.days > 1).sort((a, b) => b.days - a.days || a.date.localeCompare(b.date)).slice(0, 6);
+  $('#ccLong').innerHTML = long.length ? long.map(o => occItem(o, plural(o.days, 'day'), [shortRange(o.date, o.last), locOf(o)].filter(Boolean).map(esc).join(' · '))).join('')
+    : '<li class="note">No multi-day events. Set a last day on an event to make it span days.</li>';
+}
+
+// places: group events by location, then (only when the map is on) look each place up once on OpenStreetMap
+const GEO_KEY = 'yearplanner.geo';
+let geoCache = null;
+const geoGet = () => { if (!geoCache) { try { geoCache = JSON.parse(localStorage.getItem(GEO_KEY) || '{}'); } catch { geoCache = {}; } } return geoCache; };
+const geoSave = () => { try { localStorage.setItem(GEO_KEY, JSON.stringify(geoCache)); } catch {} };
+function placesOf(D) {
+  const map = new Map();
+  for (const o of D.starts) {
+    const loc = locOf(o); if (!loc) continue;
+    const key = loc.toLowerCase().replace(/\s+/g, ' ');
+    const p = map.get(key) || { name: loc, key, n: 0, first: o.date, last: o.last, color: evColor(o), go: o.date };
+    p.n++; if (o.date < p.first) { p.first = o.date; p.go = o.date; } if (o.last > p.last) p.last = o.last;
+    map.set(key, p);
+  }
+  return [...map.values()].sort((a, b) => b.n - a.n || a.first.localeCompare(b.first));
+}
+function renderPlaces(D) {
+  const places = placesOf(D);
+  $('#ccMapOn').checked = !!S.prefs.mapOn;
+  $('#ccPlaces').innerHTML = places.length ? places.map(p => `<li><button type="button" data-go="${p.go}"><i style="--c:${p.color}"></i><b>${esc(p.name)}</b><em>${plural(p.n, 'event')}</em><small>${shortRange(p.first, p.last)}</small></button></li>`).join('')
+    : '<li class="note">No locations yet. Add one in an event\u2019s Location field.</li>';
+  $('#ccMap').hidden = !S.prefs.mapOn || !places.length;
+  $('#ccMapMsg').textContent = S.prefs.mapOn ? '' : 'The map is off, so place names stay in this browser.';
+  if (S.prefs.mapOn && places.length) drawMap(places);
+}
+let leafletReady = null, mapObj = null, mapLayer = null, geoBusy = false;
+function loadLeaflet() {
+  if (window.L) return Promise.resolve();
+  return leafletReady ||= new Promise((ok, fail) => {
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'; document.head.append(css);
+    const js = document.createElement('script'); js.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'; js.onload = ok; js.onerror = () => { leafletReady = null; fail(); }; document.head.append(js);
+  });
+}
+async function geocode(places) {
+  // OpenStreetMap's lookup service allows one request a second; each place is looked up once and remembered
+  if (geoBusy) return; geoBusy = true;
+  const cache = geoGet(), todo = places.filter(p => !(p.key in cache));
+  try {
+    for (const [i, p] of todo.entries()) {
+      if (S.view !== 'command' || !S.prefs.mapOn) break;
+      $('#ccMapMsg').textContent = `Finding places on the map: ${i + 1} of ${todo.length}…`;
+      try {
+        const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(p.name));
+        const j = r.ok ? await r.json() : null;
+        cache[p.key] = j?.[0] ? [+j[0].lat, +j[0].lon] : null;
+      } catch { break; }
+      geoSave();
+      if (i < todo.length - 1) await new Promise(res => setTimeout(res, 1100));
+    }
+  } finally { geoBusy = false; }
+}
+async function drawMap(places) {
+  try { await loadLeaflet(); } catch { $('#ccMapMsg').textContent = 'The map couldn\u2019t load. Check your internet connection.'; return; }
+  if (S.view !== 'command' || !S.prefs.mapOn) return;
+  const el = $('#ccMap');
+  if (!mapObj) {
+    mapObj = L.map(el, { scrollWheelZoom: false, worldCopyJump: true }).setView([20, 0], 2);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(mapObj);
+    mapLayer = L.layerGroup().addTo(mapObj);
+  }
+  setTimeout(() => mapObj.invalidateSize(), 0);
+  const plot = () => {
+    const cache = geoGet(), pts = [];
+    mapLayer.clearLayers();
+    for (const p of places) {
+      const c = cache[p.key]; if (!c) continue;
+      const m = L.circleMarker(c, { radius: 6 + Math.min(8, p.n), color: getComputedStyle(document.body).getPropertyValue('--paper') || '#fff', weight: 2, fillColor: p.color, fillOpacity: .9 });
+      const pop = document.createElement('div'), b = document.createElement('b'), s2 = document.createElement('div');
+      b.textContent = p.name; s2.textContent = `${plural(p.n, 'event')} · ${shortRange(p.first, p.last)}`; pop.append(b, s2);
+      m.bindPopup(pop).addTo(mapLayer); pts.push(c);
+    }
+    if (pts.length === 1) mapObj.setView(pts[0], 6); else if (pts.length) mapObj.fitBounds(pts, { padding: [30, 30], maxZoom: 8 });
+    const missing = places.filter(p => cache[p.key] === null).map(p => p.name);
+    $('#ccMapMsg').textContent = missing.length ? `Couldn\u2019t find on the map: ${missing.join(', ')}.` : '';
+  };
+  plot();
+  if (places.some(p => !(p.key in geoGet()))) { await geocode(places); if (S.view === 'command') plot(); }
+}
+
+$('#ccTitle').addEventListener('change', e => setPref({ ccTitle: e.target.value.trim() || "Commander's View" }));
+$('#ccTitle').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+$('#ccMapOn').onchange = e => setPref({ mapOn: e.target.checked });
+$('#commandView').addEventListener('click', e => {
+  const b = e.target.closest('[data-go]'); if (!b) return;
+  // set the day first so the route keeps the form we fill here
+  const k = b.dataset.go; hideTip(); S.day = k; fillForm(null);
+  if (b.dataset.id) { const o = eventsOn(k).find(x => x.id === b.dataset.id && (x.occKey || '') === b.dataset.occ); if (o) fillForm(o); }
+  go('day-' + k);
+});
+addEventListener('scroll', hideTip, { passive: true });
+
 /* ---------- routing ---------- */
 function route() {
   const h = location.hash.slice(1);
@@ -1077,11 +1379,19 @@ function route() {
     const k = `${m[1]}-${m[2]}-${m[3]}`;
     if (S.day !== k) { S.day = k; fillForm(null); }
     S.year = pYearOf(k);
+    S.view = 'day'; $('#commandView').hidden = true; $('#legend').hidden = false;
     $('#yearView').hidden = true; $('#dayView').hidden = false; $('#yearNav').hidden = true; $('#yearAlert').hidden = true;
     $('#viewSub').textContent = 'Day view';
     renderDay();
     const tl = $('#timeline'); if (!tl.dataset.scrolled) { tl.scrollTop = 7 * HOUR_PX; tl.dataset.scrolled = 1; }
+  } else if ((m = h.match(/^command-(\d{4})$/))) {
+    S.year = +m[1]; S.view = 'command'; S.day = null; syncYearPick();
+    $('#yearView').hidden = true; $('#dayView').hidden = true; $('#yearAlert').hidden = true; $('#legend').hidden = true;
+    $('#commandView').hidden = false; $('#yearNav').hidden = false;
+    $('#viewSub').textContent = 'Command Center';
+    renderCommand();
   } else {
+    S.view = 'year'; $('#commandView').hidden = true; $('#legend').hidden = false;
     if ((m = h.match(/^year-(\d{4})$/))) S.year = +m[1];
     else if (h === '' || h === 'year') S.year = startYear();
     syncYearPick();
@@ -1093,6 +1403,7 @@ function route() {
 }
 const go = h => { if (location.hash === '#' + h) route(); else location.hash = h; };
 const yearHash = y => 'year-' + y;
+const viewHash = y => (S.view === 'command' ? 'command-' : 'year-') + y; // the year arrows keep the current view
 function syncYearPick() {
   const sel = $('#yearPick'), lo = Math.min(2020, S.year - 10), hi = Math.max(2060, S.year + 10);
   if (+sel.dataset.lo !== lo || +sel.dataset.hi !== hi || +sel.dataset.ys !== ys()) {
@@ -1101,7 +1412,7 @@ function syncYearPick() {
   }
   sel.value = S.year;
 }
-function render() { applyPrefs(); if (S.day) renderDay(); else { syncYearPick(); renderYear(); } }
+function render() { applyPrefs(); if (S.day) renderDay(); else { syncYearPick(); S.view === 'command' ? renderCommand() : renderYear(); } }
 
 /* ---------- storage ---------- */
 let coll = null;
@@ -1153,6 +1464,7 @@ function syncSettingsUI() {
   $('#sDispTz').value = displayTz();
   $$('input[name=ws]').forEach(i => i.checked = +i.value === S.prefs.weekStart);
   $('#sWeekNums').checked = !!S.prefs.weekNums;
+  if (document.activeElement !== $('#sCcTitle')) $('#sCcTitle').value = S.prefs.ccTitle || '';
   $$('#sPresets input').forEach(i => i.checked = i.value === S.prefs.holColor);
   $('#sTypeShade').checked = S.prefs.typeShade; $('#sTStr').value = S.prefs.typeStr; $('#sTStrVal').textContent = S.prefs.typeStr + '%';
   if (!$('#sTypes').contains(document.activeElement)) renderTypesEditor();
@@ -1668,10 +1980,11 @@ $('#sPresets').innerHTML = HOL_PRESETS.map((c, i) => `<label style="--c:${c}"><i
 buildHours();
 
 $('#yearGrid').addEventListener('click', e => { const b = e.target.closest('button.cell'); if (b) go('day-' + b.dataset.date); });
-$('#prevY').onclick = () => go(yearHash(S.year - 1));
-$('#nextY').onclick = () => go(yearHash(S.year + 1));
+$('#prevY').onclick = () => go(viewHash(S.year - 1));
+$('#nextY').onclick = () => go(viewHash(S.year + 1));
 $('#todayBtn').onclick = () => go('day-' + fmt(new Date()));
-$('#yearPick').onchange = e => go(yearHash(+e.target.value));
+$('#yearPick').onchange = e => go(viewHash(+e.target.value));
+$('#openCommand').onclick = () => go(S.view === 'command' ? yearHash(S.year) : 'command-' + S.year);
 $('#backYear').onclick = () => go(yearHash(S.year));
 $('#prevD').onclick = () => go('day-' + addDays(S.day, -1));
 $('#nextD').onclick = () => go('day-' + addDays(S.day, 1));
@@ -1752,14 +2065,14 @@ $('#evForm').addEventListener('submit', async e => {
     const len = allDay ? days : days - 1 + ((toMin(end) ?? 0) - (toMin(start) ?? 0)) / 1440, gap = repeatGap(repeatNow, series ? (base ? base.date : S.day) : base.date);
     if (len > gap) return fail(`This event lasts ${plural(days, 'day')} but repeats every ${plural(gap, 'day')}, so the dates would overlap. Make it shorter or repeat less often.`);
   }
-  const fields = { title, allDay, days: days > 1 ? days : undefined, start: allDay ? '' : start, end: allDay ? '' : end, notes: $('#fNotes').value.trim(), type: $('#fType').value,
+  const fields = { title, allDay, days: days > 1 ? days : undefined, start: allDay ? '' : start, end: allDay ? '' : end, location: $('#fLoc').value.trim(), notes: $('#fNotes').value.trim(), type: $('#fType').value,
     color: S.prefs.types.find(t => t.id === $('#fType').value)?.color || base?.color || '#5a6878' };
   if (fields.type) S.lastType = fields.type;
   let ev, note;
   if (base && o?.recurring && radioVal('fScope') === 'one') {
     // only this date: store the differences as an exception
     const ex = { ...(base.exceptions?.[o.occKey] || {}) };
-    for (const f of ['title', 'allDay', 'start', 'end', 'notes', 'type', 'color']) { if (fields[f] !== base[f]) ex[f] = fields[f]; else delete ex[f]; }
+    for (const f of ['title', 'allDay', 'start', 'end', 'location', 'notes', 'type', 'color']) { if (fields[f] !== base[f]) ex[f] = fields[f]; else delete ex[f]; }
     if (days !== spanOf(base)) ex.days = days; else delete ex.days;
     ev = { ...base, exceptions: { ...(base.exceptions || {}), [o.occKey]: ex } };
     note = 'Saved for this date only.';
@@ -1804,6 +2117,7 @@ $('#sWeekend').onchange = e => setPref({ weekend: e.target.checked });
 $('#sDispTz').onchange = e => setPref({ displayTz: e.target.value === LOCAL_TZ ? '' : e.target.value });
 $('#sTypeShade').onchange = e => setPref({ typeShade: e.target.checked });
 $('#sWeekNums').onchange = e => setPref({ weekNums: e.target.checked });
+$('#sCcTitle').onchange = e => setPref({ ccTitle: e.target.value.trim() || "Commander's View" });
 $('#sHolShow').onchange = e => setHol({ show: e.target.checked });
 $('#sHolLabel').oninput = e => setHol({ label: e.target.value.trim() });
 $('#sHolObs').onchange = e => setHol({ observe: e.target.value });
@@ -2147,7 +2461,7 @@ function icsItems(vevents, fromKey, toKey) {
     if (v.status === 'CANCELLED') { cancelled++; continue; }
     const allDay = v.start.allDay || !!v.msAllDay;
     const durMs = v.end ? v.end.d - v.start.d : v.dur ?? (allDay ? 86400000 : 0);
-    const base = { title: v.title || '(No title)', notes: [v.loc ? 'Location: ' + v.loc : '', v.desc || ''].filter(Boolean).join('\n'), cats: v.cats || [], uid: v.uid ? v.uid + (v.recid ? '#' + fmt(v.recid.d) : '') : '' };
+    const base = { title: v.title || '(No title)', location: v.loc || '', notes: v.desc || '', cats: v.cats || [], uid: v.uid ? v.uid + (v.recid ? '#' + fmt(v.recid.d) : '') : '' };
     if (v.rrule && !v.recid) {
       series++;
       for (const st of expandRRule(v, fromKey, toKey, overrides.get(v.uid))) items.push(...occurrenceItems(base, st, durMs, allDay, fromKey, toKey));
@@ -2195,7 +2509,7 @@ function csvItems(rows, fromKey, toKey) {
     const sd = csvDate(r[C.sd]); if (!sd) continue;
     const allDay = C.ad >= 0 && /^(true|yes|1|on)$/i.test((r[C.ad] || '').trim());
     const ed = C.ed >= 0 ? csvDate(r[C.ed]) : null;
-    const base = { title: (r[C.subj] || '').trim() || '(No title)', notes: [C.loc >= 0 && r[C.loc]?.trim() ? 'Location: ' + r[C.loc].trim() : '', C.desc >= 0 ? (r[C.desc] || '').trim() : ''].filter(Boolean).join('\n'),
+    const base = { title: (r[C.subj] || '').trim() || '(No title)', location: C.loc >= 0 ? (r[C.loc] || '').trim() : '', notes: C.desc >= 0 ? (r[C.desc] || '').trim() : '',
       cats: C.cat >= 0 ? (r[C.cat] || '').split(';').map(x => x.trim()).filter(Boolean) : [], uid: '' };
     if (allDay) {
       const days = ed ? Math.max(1, Math.round(utcDay(ed) - utcDay(sd))) : 1;
@@ -2305,7 +2619,7 @@ async function runImport() {
   if (plan.newTypes.length) setPref({ types: [...S.prefs.types, ...plan.newTypes] });
   const batch = 'b' + Date.now().toString(36);
   const evs = plan.fresh.map((it, i) => ({ id: 'o' + Date.now().toString(36) + i.toString(36) + Math.random().toString(36).slice(2, 6),
-    date: it.date, ...(it.days > 1 ? { days: it.days } : {}), title: it.title.slice(0, 140), allDay: it.allDay, start: it.start, end: it.end, notes: it.notes.slice(0, 4000), type: it.type, color: it.color,
+    date: it.date, ...(it.days > 1 ? { days: it.days } : {}), title: it.title.slice(0, 140), allDay: it.allDay, start: it.start, end: it.end, location: (it.location || '').slice(0, 200), notes: it.notes.slice(0, 4000), type: it.type, color: it.color,
     uid: it.uid, source: 'outlook', batch, tz: LOCAL_TZ }));
   for (const e of evs) S.events[e.id] = e;
   lsWrite(); render();
@@ -2381,8 +2695,8 @@ function icsRRule(e) {
   return 'RRULE:' + p.join(';');
 }
 // one VEVENT body (dates, text, category) for a date/time of an event
-function icsEventLines(e, date, start, end, allDay, title, notes, type, days = 1) {
-  const { loc, desc } = splitLocation(notes), t = typeOf({ ...e, type }), L = [];
+function icsEventLines(e, date, start, end, allDay, title, notes, type, days = 1, location) {
+  const o = { notes, location: location ?? e.location }, loc = locOf(o), desc = notesOf(o), t = typeOf({ ...e, type }), L = [];
   // an all-day DTEND is the day after the last day
   if (allDay) L.push(`DTSTART;VALUE=DATE:${icsDate(date)}`, `DTEND;VALUE=DATE:${icsDate(addDays(date, days))}`, 'X-MICROSOFT-CDO-ALLDAYEVENT:TRUE', 'TRANSP:TRANSPARENT');
   else { const [st, en] = timedRange({ date, start, end, days, tz: e.tz }); L.push(`DTSTART:${icsUTC(st)}`, `DTEND:${icsUTC(en)}`, 'TRANSP:OPAQUE', 'X-MICROSOFT-CDO-BUSYSTATUS:BUSY'); }
@@ -2411,7 +2725,7 @@ function buildICS(list, hols) {
     L.push('BEGIN:VEVENT', uid, `DTSTAMP:${stamp}`, ...icsEventLines(e, e.date, e.start, e.end, e.allDay, e.title, e.notes, e.type, spanOf(e)), icsRRule(e));
     for (const k of exdates) L.push(`EXDATE${recId(k)}`);
     L.push('END:VEVENT');
-    for (const o of overrides) L.push('BEGIN:VEVENT', uid, `DTSTAMP:${stamp}`, `RECURRENCE-ID${recId(o.occKey)}`, ...icsEventLines(e, o.wall.date, o.wall.start, o.wall.end, o.allDay, o.title, o.notes, o.type, o.wall.days), 'END:VEVENT');
+    for (const o of overrides) L.push('BEGIN:VEVENT', uid, `DTSTAMP:${stamp}`, `RECURRENCE-ID${recId(o.occKey)}`, ...icsEventLines(e, o.wall.date, o.wall.start, o.wall.end, o.allDay, o.title, o.notes, o.type, o.wall.days, o.location), 'END:VEVENT');
   }
   for (const h of hols) L.push('BEGIN:VEVENT', `UID:holiday-${icsDate(h.date)}-${h.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}@year-planner`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${icsDate(h.date)}`,
     `DTEND;VALUE=DATE:${icsDate(addDays(h.date, 1))}`, `SUMMARY:${icsEscape(h.name)}`, 'CATEGORIES:Holiday', 'TRANSP:TRANSPARENT', 'X-MICROSOFT-CDO-ALLDAYEVENT:TRUE', 'X-MICROSOFT-CDO-BUSYSTATUS:FREE', 'END:VEVENT');
@@ -2427,7 +2741,7 @@ function buildOutlookCSV(list, hols) {
   // a spreadsheet has no repeating rows, so each date of a series becomes its own row
   const occs = list.flatMap(e => e.repeat ? expandEvent(e, from, to) : [{ ...e, wall: { date: e.date, start: e.start, end: e.end, days: spanOf(e) } }]).sort((a, b) => a.wall.date.localeCompare(b.wall.date));
   for (const e of occs) {
-    const { loc, desc } = splitLocation(e.notes), cat = typeOf(e)?.name || '';
+    const loc = locOf(e), desc = notesOf(e), cat = typeOf(e)?.name || '';
     if (e.allDay) rows.push([e.title, d8(parse(e.wall.date)), '', d8(parse(addDays(e.wall.date, e.wall.days))), '', 'True', 'False', cat, desc.trim(), loc, '0']);
     else { const [st, en] = timedRange({ date: e.wall.date, start: e.wall.start, end: e.wall.end, days: e.wall.days, tz: e.tz }); rows.push([e.title, d8(st), t12(st), d8(en), t12(en), 'False', 'False', cat, desc.trim(), loc, '2']); }
   }

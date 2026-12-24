@@ -83,6 +83,25 @@ _Avoid_: recurrence (for the event itself)
 : Acknowledging that an event or occurrence stays on a holiday, which silences its holiday warning.
 _Avoid_: ignore, dismiss
 
+## Command Center
+
+**Command Center**
+: The one-page summary of a planner year: headline numbers, charts, coming events, the longest multi-day events, and places. Its heading is a name the person picks, "Commander's View" until they change it.
+_Avoid_: dashboard, overview, stats page
+
+**Location**
+: Where an event happens, as the person typed it or as Outlook sent it. Older events may carry it as a "Location:" first line in their notes.
+_Avoid_: address, venue
+
+**Place**
+: One location as the Command Center groups it: every event whose location reads the same, ignoring case and spacing.
+
+**Busy day**
+: A day with at least one event on it, counting every day of a multi-day event.
+
+**Days away**
+: The days covered by multi-day events in a planner year, each day counted once.
+
 ## Navigation
 
 **Default year**

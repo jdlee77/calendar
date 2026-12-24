@@ -11,6 +11,8 @@ No sign-up and no server. Everything you add stays in your own browser.
 - **Year at a glance.** All 12 months, with a box for every day. Event titles appear in the boxes. Use the arrows or the year menu to go to any year.
 - **School and fiscal years.** Choose which month the year starts in (Settings › Calendar › Year starts in). Pick September and the planner runs Sep 2026–Aug 2027, labelled 2026–27, across the year view, holiday warnings, PDFs and Outlook import and export.
 - **Day view.** Click any day for an hour-by-hour schedule. Add, edit, and delete events with a title, start and end times or all day, a type, and notes.
+- **Command Center.** A one-page look at the whole year, under a name you choose ("Commander's View" to start): headline numbers (events, busy days, days away, holidays, events on a holiday), events by month split by type, each type's share, a week-by-week busyness strip, what's next, the longest trips, and the places you're going. Turn on the map to pin those places on an OpenStreetMap map.
+- **Locations.** Give any event a location. Outlook imports and exports carry it in Outlook's Location field.
 - **Multi-day events.** Set a last day to make an event span several days, such as a trip or a conference. It shows in every day it covers, and a timed event can run overnight, such as a 10 pm to 6 am flight. A repeating event can span days too, as long as each one ends before the next begins.
 - **Repeating events:**
   - **Patterns:** daily, every weekday, weekly on chosen days, monthly (by date, or by "2nd Tuesday" or "last Friday"), or yearly, every N days, weeks, months, or years.
@@ -37,7 +39,7 @@ No sign-up and no server. Everything you add stays in your own browser.
 
 ## Your data
 
-Events and settings are saved in your browser's local storage on the device you use. They aren't uploaded anywhere. Clearing your browser's site data erases them.
+Events and settings are saved in your browser's local storage on the device you use. They aren't uploaded anywhere. The one exception is the Command Center map, which is off until you turn it on: then it sends each event's location (only the place name) to OpenStreetMap's search service once to find it on the map, and loads the map pictures and the Leaflet map library from the internet. Clearing your browser's site data erases them.
 
 To back up your calendar or move it to another browser or device, use **Import & export → Back up & restore → Download backup**. This saves one `.json` file with everything: events, repeat rules, each series' holiday rules (keep, skip or move), one-off moves, your holiday list and its rules, event types with their colors and shading, all settings, and your PDF export choices. To bring it back, open **Back up & restore** on the other device, choose the file, check the preview, then either **Replace** what's there or **Merge** (adds events you don't already have and skips the rest). Keep backups somewhere outside the browser, such as cloud storage.
 
@@ -50,7 +52,7 @@ It's one HTML file with no build step:
 1. Download `index.html`.
 2. Open it in a browser, or host it on any static web host.
 
-It loads [jsPDF](https://github.com/parallax/jsPDF) from cdnjs for PDF export and the Inter and Archivo fonts from Google Fonts.
+It loads [jsPDF](https://github.com/parallax/jsPDF) from cdnjs for PDF export and the Inter and Archivo fonts from Google Fonts. If you turn on the Command Center map, it also loads [Leaflet](https://leafletjs.com/) from cdnjs and map pictures from OpenStreetMap.
 
 ## Publish your own copy on GitHub Pages
 
