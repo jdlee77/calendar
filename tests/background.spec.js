@@ -78,3 +78,26 @@ test('in dark mode the screen washes with its dark paper, and print still washes
   close(await printPixel(page), await washed(page, [0x33, 0x66, 0x99], .6));
   expect(errors).toEqual([]);
 });
+
+test('print greys weekend dates only when weekends are shaded, as the screen does', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__drawn = [];
+    const fill = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (t) { window.__drawn.push({ t: String(t), c: this.fillStyle }); return fill.apply(this, arguments); };
+  });
+  const errors = await open(page);
+  // January 2027: the 2nd is a Saturday, the 6th a Wednesday (the first of each number on the year page)
+  const colors = shade => page.evaluate(shade => {
+    const P = window.__planner; P.S.prefs.weekend = shade; window.__drawn = [];
+    P.buildPDF(P.readExport(), { canvas: document.createElement('canvas'), scale: 1, page: 0 });
+    const first = t => window.__drawn.find(d => d.t === t).c;
+    return { saturday: first('2'), wednesday: first('6') };
+  }, shade);
+  const off = await colors(false), on = await colors(true);
+  expect(off.saturday).toBe(off.wednesday);
+  expect(on.saturday).not.toBe(on.wednesday);
+  // the screen agrees
+  const screenGrey = await page.evaluate(() => { window.__planner.render(); return !!document.querySelector('#yearGrid .cell.we'); });
+  expect(screenGrey).toBe(true);
+  expect(errors).toEqual([]);
+});
