@@ -43,6 +43,7 @@ button{cursor:pointer}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
 .brand{display:flex;align-items:baseline;gap:10px;margin-right:auto}
 .brand h1{font-family:var(--f-display);font-weight:800;font-size:34px;letter-spacing:-.5px;margin:0;line-height:1}
+.brand .home{color:inherit;text-decoration:none;border-radius:6px}.brand .home:hover{color:var(--accent);text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:4px}.brand .home:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .brand .sub{font-size:11px;letter-spacing:2.5px;text-transform:uppercase;color:var(--muted)}
 .yearnav{display:flex;align-items:center;gap:2px}
 .btn{border:1px solid var(--line);background:var(--paper);border-radius:8px;padding:7px 12px;display:inline-flex;align-items:center;gap:7px;font-weight:600;font-size:13px}
@@ -342,7 +343,7 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
 
 <div class="wrap">
   <div class="bar">
-    <div class="brand"><h1 id="yTitle">2027</h1><span class="sub" id="viewSub">Year at a Glance</span></div>
+    <div class="brand"><h1><a id="yTitle" class="home" href="#year-2027" title="Back to the year at a glance">2027</a></h1><span class="sub" id="viewSub">Year at a Glance</span></div>
     <span class="status" id="status"><i></i><span>Loading…</span></span>
     <div class="yearnav" id="yearNav">
       <button class="btn ghost icon" id="prevY" aria-label="Previous year"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 3 5 8l5 5"/></svg></button>
@@ -1195,7 +1196,7 @@ function renderYear() {
   }
   $('#yearGrid').innerHTML = html;
   $('#yearGrid').classList.toggle('wk', wk);
-  $('#yTitle').textContent = y;
+  setYearTitle(y);
   renderYearAlert();
 }
 function renderYearAlert() {
@@ -1221,7 +1222,7 @@ const fmtDay = k => { const d = parse(k); return `${DOW[d.getDay()]}, ${MONTHS[d
 const HOUR_PX = 52;
 function renderDay() {
   const k = S.day, d = parse(k), h = holidays(d.getFullYear()).get(k);
-  $('#yTitle').textContent = d.getFullYear();
+  setYearTitle(d.getFullYear());
   $('#dWeekday').textContent = weekdayLabel(d, S.prefs.weekNums, S.prefs.weekStart);
   $('#dDate').textContent = `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
   $('#dHol').hidden = !h; if (h) $('#dHol').textContent = h.name;
@@ -1415,7 +1416,7 @@ function renderCommand() {
   if (S.view !== 'command') return;
   const D = commandData(), total = D.starts.length, nDays = daysBetween(D.from, D.to) + 1;
   if (document.activeElement !== $('#ccTitle')) $('#ccTitle').value = S.prefs.ccTitle || "Commander's View";
-  $('#yTitle').textContent = pLabel();
+  setYearTitle(pLabel());
   $('#ccRange').textContent = `${fmtShort(D.from)} to ${fmtShort(D.to)}`;
   // tiles: one hero figure, then supporting numbers
   const tile = (label, value, detail, cls = '') => `<div class="tile ${cls}"><span class="tl">${label}</span><span class="tv">${value.toLocaleString()}</span><span class="td">${detail}</span></div>`;
@@ -1739,6 +1740,8 @@ function route() {
 }
 const go = h => { if (location.hash === '#' + h) route(); else location.hash = h; };
 const yearHash = y => 'year-' + y;
+// the year in the top left is the home link back to the year at a glance (the planner year being viewed)
+function setYearTitle(label) { const a = $('#yTitle'); a.textContent = label; a.href = '#' + yearHash(S.year); a.setAttribute('aria-label', `${label}, back to the year at a glance`); }
 const viewHash = y => (S.view === 'command' ? 'command-' : 'year-') + y; // the year arrows keep the current view
 function syncYearPick() {
   const sel = $('#yearPick'), lo = Math.min(2020, S.year - 10), hi = Math.max(2060, S.year + 10);
