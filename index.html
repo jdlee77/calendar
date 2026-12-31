@@ -282,7 +282,7 @@ input[type=color]{width:44px;height:34px;border:1px solid var(--line);border-rad
 .xpbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 10px;background:var(--paper);color:var(--ink);border-radius:999px;box-shadow:var(--shadow);padding:5px 8px;font-size:13px}
 .xpbar .btn{padding:4px 10px;min-height:0}
 .xpbar .btn[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-#xpLbl{font-weight:600;font-variant-numeric:tabular-nums;min-width:12ch;text-align:center}
+#xpLbl,#srpLbl{font-weight:600;font-variant-numeric:tabular-nums;min-width:12ch;text-align:center}
 .xpstage{position:relative;flex:1;min-height:0;width:100%;display:flex;overflow:hidden;overscroll-behavior:contain}
 /* the page; when zoomed it is bigger than the stage, which then scrolls, and the canvas covers only the part in view */
 .xpsizer{position:relative;flex:none;margin:auto;background:#fff;box-shadow:0 6px 28px rgba(0,0,0,.35);border-radius:2px}
@@ -290,7 +290,7 @@ input[type=color]{width:44px;height:34px;border:1px solid var(--line);border-rad
 .xpstage.zoomed{overflow:auto;cursor:grab}
 .xpstage.zoomed.panning{cursor:grabbing;user-select:none}
 .xpzoom{display:inline-flex;align-items:center;gap:2px;padding-left:8px;border-left:1px solid var(--line)}
-#xpZoomLbl{font-weight:600;font-variant-numeric:tabular-nums;min-width:5.5ch;text-align:center;font-size:12px}
+#xpZoomLbl,#srpZoomLbl{font-weight:600;font-variant-numeric:tabular-nums;min-width:5.5ch;text-align:center;font-size:12px}
 .xpmsg{color:#fff;font-size:14px;text-align:center;max-width:40ch}
 .xpnote{margin:0;font-size:12px;color:#fff;text-align:center;background:rgba(10,18,28,.72);border-radius:999px;padding:4px 12px}
 .xpnote:empty{display:none}
@@ -384,7 +384,7 @@ input[type=number]{border:1px solid var(--line);border-radius:7px;background:var
 .srsum{font-size:13px;color:var(--muted)}
 .srsum b{color:var(--ink)}
 .srlist{display:flex;flex-direction:column;gap:12px;margin-top:6px}
-#srMsg:empty{display:none}
+#srCopyMsg:empty,#srMsg:empty{display:none}
 .srdh{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;background:var(--weekend);border-radius:6px;padding:5px 10px;font-size:13px}
 .srdh b{font-weight:700}
 .srdh .hbadge{font-size:11px;padding:1px 6px}
@@ -452,10 +452,9 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
         </div>
         <div class="srtypes" id="srTypes" role="group" aria-label="Event types to include"></div>
         <div class="srbar"><span class="srsum" id="srSum" role="status"></span><span class="sp"></span>
-          <select id="srPaper" aria-label="Paper size"><option value="letter">Letter</option><option value="a4">A4</option><option value="legal">Legal</option></select>
           <button class="btn" type="button" id="srCopy">Copy as text</button>
-          <button class="btn primary" type="button" id="srPdf">Download PDF</button></div>
-        <p class="msg" id="srMsg" role="status"></p>
+          <button class="btn primary" type="button" id="srPdf">PDF…</button></div>
+        <p class="msg" id="srCopyMsg" role="status"></p>
         <div class="srlist" id="srList"></div>
       </section>
       <section class="panel wide"><h3>Events by month</h3><p class="ccsub">Each event counts once, in the month it starts.</p><div id="ccMonths"></div></section>
@@ -772,6 +771,33 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
     <header><h2 id="cfH">Events on holidays</h2><button class="btn ghost icon close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></header>
     <p class="note" id="cfIntro" style="margin:0"></p>
     <div class="cflist" id="cfList"></div>
+  </aside>
+</div>
+<div class="scrim" id="srExport" hidden>
+  <div class="xprev" id="srPrev" aria-label="Preview of the sitrep PDF">
+    <div class="xpbar">
+      <button type="button" class="btn ghost" id="srpBack" aria-label="Previous page">‹</button>
+      <span id="srpLbl" aria-live="polite"></span>
+      <button type="button" class="btn ghost" id="srpFwd" aria-label="Next page">›</button>
+      <span id="srpJump"></span>
+      <span class="xpzoom" role="group" aria-label="Zoom">
+        <button type="button" class="btn ghost" id="srpOut" aria-label="Zoom out" title="Zoom out (−)">−</button>
+        <span id="srpZoomLbl" aria-live="polite" title="Size compared with the printed page">Fit</span>
+        <button type="button" class="btn ghost" id="srpIn" aria-label="Zoom in" title="Zoom in (+)">+</button>
+        <button type="button" class="btn ghost" id="srpActual" title="Show the page at its printed size">Actual size</button>
+        <button type="button" class="btn ghost" id="srpFit" title="Show the whole page (0)">Fit page</button>
+      </span>
+    </div>
+    <div class="xpstage" id="srpStage" tabindex="-1"><div class="xpsizer" id="srpSizer"><canvas id="srpCanvas"></canvas></div><p class="xpmsg" id="srpMsg" hidden></p></div>
+    <p class="xpnote" id="srpNote"></p>
+  </div>
+  <aside class="drawer" role="dialog" aria-labelledby="srxH">
+    <header><h2 id="srxH">Sitrep PDF</h2><button class="btn ghost icon close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></header>
+    <p class="srsum" id="srxSum" style="margin:0"></p>
+    <label class="field"><span>Paper size</span><select id="srPaper"><option value="letter">Letter, 8.5 × 11 in</option><option value="a4">A4, 210 × 297 mm</option><option value="legal">Legal, 8.5 × 14 in</option></select></label>
+    <p class="note" style="margin:0">The period, the event types and what’s included come from the Sitrep panel; close this to change them.</p>
+    <p class="msg" id="srMsg" role="status"></p>
+    <button class="btn primary" type="button" id="srGo" style="align-self:flex-start">Download PDF</button>
   </aside>
 </div>
 <div class="scrim" id="export" hidden>
@@ -1842,6 +1868,7 @@ function renderSitrep() {
   const D = sitrepData();
   if (SR.period === 'custom') { $('#srFrom').value = D.from; $('#srTo').value = D.to; }
   $('#srLoc').checked = SR.loc; $('#srNotes').checked = SR.notes; $('#srHol').checked = SR.hol; $('#srPaper').value = SR.paper;
+  $('#srxSum').innerHTML = `<b>${esc(srPeriodText(D.from, D.to))}</b> · ${esc(srSummary(D))}`; sitrepPreview.queue();
   $('#srTypes').innerHTML = D.types.length > 1 ? D.types.map(t => `<label><input type="checkbox" data-sr-type="${esc(t.id)}" ${SR.off.includes(t.id) ? '' : 'checked'}><i style="--c:${t.color}"></i>${esc(t.name)}</label>`).join('') : '';
   $('#srSum').innerHTML = `<b>${esc(srPeriodText(D.from, D.to))}</b> · ${esc(srSummary(D))}`;
   $('#srPdf').disabled = $('#srCopy').disabled = !D.days.length;
@@ -1868,61 +1895,94 @@ function sitrepText(D) {
   }
   return L.join('\n').trim() + '\n';
 }
-// the report as a PDF: a heading, then each day with its events; a running footer with page numbers
-function sitrepPDF(D, paper) {
-  const { jsPDF } = window.jspdf, [pw, ph] = { letter: [612, 792], a4: [595.28, 841.89], legal: [612, 1008] }[paper] || [612, 792];
-  const doc = new jsPDF({ unit: 'pt', format: [pw, ph], orientation: 'portrait', compress: true });
-  const M = 46, W = pw - 2 * M, bottom = ph - M - 14, timeW = 92, textW = W - timeW - 10;
-  const ACC = [43, 92, 138], INK = [27, 37, 50], MUT = [100, 112, 128], LINE = [205, 212, 222], DAY = [236, 241, 247], WARN = [138, 83, 0];
+// The report as a PDF, compact: a short heading, then each day as a block with the date in a narrow left column and its
+// events beside it, one line each where they fit (time, title, then type · location · flags), notes in small type under
+// the title. A day is kept on one page when it fits. A running footer gives the period and page numbers.
+// view: { canvas, scale, dx, dy, page } draws one page onto a canvas instead (the preview); the result's page count is the same.
+const SR_PAPER = { letter: [612, 792], a4: [595.28, 841.89], legal: [612, 1008] };
+function sitrepPDF(D, paper, view) {
+  const [pw, ph] = SR_PAPER[paper] || SR_PAPER.letter;
+  const doc = view ? new CanvasDoc(view.canvas, view.scale, view.dx, view.dy, view.page) : new window.jspdf.jsPDF({ unit: 'pt', format: [pw, ph], orientation: 'portrait', compress: true });
+  const M = 36, bottom = ph - M - 12, dateW = 82, timeW = 64, tx = M + dateW + timeW + 8, textW = pw - M - tx;
+  const ACC = [43, 92, 138], INK = [27, 37, 50], MUT = [100, 112, 128], LINE = [214, 220, 228], WARN = [138, 83, 0];
   const T = c => doc.setTextColor(...c), F = c => doc.setFillColor(...c), font = (st, z) => { doc.setFont('helvetica', st); doc.setFontSize(z); };
+  const TITLE = 9, META = 7.8, NOTE = 7.6, LH_T = 10.6, LH_M = 9.2, LH_N = 9;
   let y = M;
-  const head = cont => {
-    font('bold', cont ? 11 : 20); T(INK); doc.text(pdfText(srTitle()) + (cont ? ' (continued)' : ''), M, y + (cont ? 10 : 18));
-    font('bold', 9); T(ACC); doc.setCharSpace(2); doc.text('SITREP', pw - M, y + (cont ? 10 : 18), { align: 'right' }); doc.setCharSpace(0);
-    y += cont ? 18 : 30;
+  const timed = D.days.some(d => d.items.some(o => !o.allDay));
+  function head(cont) {
+    font('bold', cont ? 9 : 14); T(INK); doc.text(pdfText(srTitle()) + (cont ? ' · sitrep (continued)' : ''), M, y + (cont ? 8 : 12));
+    font('bold', 7.5); T(ACC); doc.setCharSpace(1.6); doc.text('SITREP', pw - M, y + (cont ? 8 : 12), { align: 'right' }); doc.setCharSpace(0);
+    y += cont ? 13 : 24;
     if (!cont) {
-      font('normal', 10); T(INK); doc.text(pdfText(`Period: ${srPeriodText(D.from, D.to)}`), M, y); y += 14;
-      T(MUT); doc.text(pdfText(`Prepared ${fmtDayLong(fmt(new Date()))} at ${fmtTime(hhmm(new Date()))}${Cal.list.length > 1 ? ` · Calendar: ${Cal.current.name}` : ''}${D.days.some(d => d.items.some(o => !o.allDay)) ? ` · Times in ${tzName(displayTz())} time` : ''}`), M, y); y += 14;
-      font('bold', 10); T(D.onHol ? WARN : INK); doc.text(pdfText(srSummary(D).replace('⚠ ', '')), M, y); y += 8;
+      font('normal', 8.5); T(INK);
+      doc.text(pdfText(`${srPeriodText(D.from, D.to)}  ·  Prepared ${fmtDayLong(fmt(new Date()))}, ${fmtTime(hhmm(new Date()))}${Cal.list.length > 1 ? `  ·  ${Cal.current.name}` : ''}${timed ? `  ·  Times in ${tzName(displayTz())} time` : ''}`), M, y);
+      font('bold', 8.5); T(D.onHol ? WARN : INK); doc.text(pdfText(srSummary(D).replace('⚠ ', '')), M, y + 11); y += 17;
     }
-    doc.setDrawColor(...INK); doc.setLineWidth(cont ? .6 : 1.2); doc.line(M, y, pw - M, y); y += 14;
-  };
-  const room = h => { if (y + h > bottom) { doc.addPage([pw, ph], 'portrait'); y = M; head(true); } };
+    doc.setDrawColor(...INK); doc.setLineWidth(cont ? .5 : 1); doc.line(M, y, pw - M, y); y += 11;
+  }
+  const newPage = () => { doc.addPage([pw, ph], 'portrait'); y = M; head(true); };
+  // one event's lines: title (with details on the same line when they fit), then details, then notes
+  function rows(o, k) {
+    const f = srFacts(o, k), meta = [f.type, f.loc, ...f.flags].filter(Boolean).join(' · '), title = pdfText((f.warn ? '! ' : '') + o.title);
+    font('bold', TITLE); const tw = doc.getTextWidth(title);
+    font('normal', META); const mw = meta ? doc.getTextWidth('   ' + pdfText(meta)) : 0;
+    let tl, ml = [];
+    if (meta && tw + mw <= textW) tl = [title];
+    else { font('bold', TITLE); tl = doc.splitTextToSize(title, textW); font('normal', META); ml = meta ? doc.splitTextToSize(pdfText(meta), textW) : []; }
+    font('normal', NOTE); const nl = f.notes ? doc.splitTextToSize(pdfText(f.notes), textW).slice(0, 3) : [];
+    font('normal', 8); const wl = doc.splitTextToSize(pdfText(f.when), timeW).slice(0, 2); // the time column can take two lines
+    const textH = tl.length * LH_T + ml.length * LH_M + nl.length * LH_N;
+    return { o, f, meta, inline: !!meta && !ml.length, tl, ml, nl, wl, pad: Math.max(0, (wl.length - 1) * 8.6 + LH_T - textH), h: Math.max(textH, (wl.length - 1) * 8.6 + LH_T) + 3 };
+  }
+  const dayLabel = (d, cont) => { font('bold', 8.6); T(INK); doc.text(pdfText(fmtDay(d.k) + (cont ? ' (cont.)' : '')), M, y); };
   head(false);
-  if (!D.days.length) { font('normal', 11); T(MUT); doc.text('No events in this period.', M, y + 6); }
+  if (!D.days.length) { font('normal', 10); T(MUT); doc.text('No events in this period.', M, y + 4); }
   for (const d of D.days) {
-    room(22 + 30);
-    F(DAY); doc.rect(M, y - 11, W, 17, 'F');
-    font('bold', 10.5); T(INK); doc.text(pdfText(fmtDayLong(d.k)), M + 6, y + 1);
-    if (d.holiday) { font('bold', 9); T(ACC); doc.text(pdfText(d.holiday.name), pw - M - 6, y + 1, { align: 'right' }); }
-    y += 18;
-    if (!d.items.length) { font('normal', 9.5); T(MUT); doc.text('No events', M + timeW, y); y += 16; continue; }
-    for (const o of d.items) {
-      const f = srFacts(o, d.k);
-      font('bold', 10.5); const title = doc.splitTextToSize(pdfText((f.warn ? '! ' : '') + o.title), textW);
-      font('normal', 8.8); const meta = [f.type, f.loc, ...f.flags].filter(Boolean).join(' · '), metaL = meta ? doc.splitTextToSize(pdfText(meta), textW) : [];
-      const notesL = f.notes ? doc.splitTextToSize(pdfText(f.notes), textW).slice(0, 8) : [];
-      const h = title.length * 13 + metaL.length * 11 + notesL.length * 11 + 8;
-      room(h);
-      font('normal', 9.5); T(MUT); doc.splitTextToSize(pdfText(f.when), timeW - 4).slice(0, 3).forEach((ln, i) => doc.text(ln, M + 2, y + i * 11));
-      F(hexRgb(evColor(o))); doc.rect(M + timeW - 2, y - 7.5, 4, 8, 'F');
-      font('bold', 10.5); T(f.warn ? WARN : INK); title.forEach(ln => { doc.text(ln, M + timeW + 8, y); y += 13; });
-      font('normal', 8.8); T(MUT); metaL.forEach(ln => { doc.text(ln, M + timeW + 8, y - 1); y += 11; });
-      T(INK); notesL.forEach(ln => { doc.text(ln, M + timeW + 8, y - 1); y += 11; });
-      doc.setDrawColor(...LINE); doc.setLineWidth(.4); doc.line(M + timeW + 8, y - 4, pw - M, y - 4);
-      y += 6;
+    // a holiday is the day's first line, in the events column
+    const list = d.items.map(o => rows(o, d.k)), holH = d.holiday ? LH_T + 2 : 0;
+    const blockH = holH + (list.reduce((a, r) => a + r.h, 0) || (holH ? 0 : LH_T)) + 4;
+    // keep a day together when it fits on a page; a longer day runs on, its date repeated
+    if (y + Math.min(blockH, (list[0]?.h || LH_T) + 4) > bottom || (blockH <= bottom - M - 30 && y + blockH > bottom)) newPage();
+    dayLabel(d, false);
+    if (d.holiday) { font('normal', 8); T(MUT); doc.text('Holiday', M + dateW, y); font('bold', TITLE); T(ACC); doc.text(pdfText(d.holiday.name), tx, y); y += holH; }
+    else if (!list.length) { font('normal', 8); T(MUT); doc.text('No events', tx, y); y += LH_T; }
+    for (const r of list) {
+      if (y + r.h > bottom) { newPage(); dayLabel(d, true); }
+      const { o, f } = r;
+      font('normal', 8); T(MUT); r.wl.forEach((ln, i) => doc.text(ln, M + dateW, y + i * 8.6));
+      F(hexRgb(evColor(o))); doc.rect(tx - 7, y - 5.6, 4, 4, 'F');
+      font('bold', TITLE); T(f.warn ? WARN : INK);
+      r.tl.forEach((ln, i) => doc.text(ln, tx, y + i * LH_T));
+      if (r.inline) { const w = doc.getTextWidth(r.tl[0]); font('normal', META); T(MUT); doc.text('   ' + pdfText(r.meta), tx + w, y); }
+      y += r.tl.length * LH_T;
+      font('normal', META); T(MUT); r.ml.forEach(ln => { doc.text(ln, tx, y - 1); y += LH_M; });
+      font('normal', NOTE); T(INK); r.nl.forEach(ln => { doc.text(ln, tx, y - 1); y += LH_N; });
+      y += 3 + r.pad;
     }
+    y += 2;
+    doc.setDrawColor(...LINE); doc.setLineWidth(.4); doc.line(M, y - 7, pw - M, y - 7);
     y += 4;
   }
   const n = doc.getNumberOfPages();
   for (let i = 1; i <= n; i++) {
-    doc.setPage(i); font('normal', 8); T(MUT);
-    doc.text(pdfText(`${srTitle()} · Sitrep · ${srPeriodText(D.from, D.to)}`), M, ph - M + 6);
-    doc.text(`Page ${i} of ${n}`, pw - M, ph - M + 6, { align: 'right' });
+    doc.setPage(i); font('normal', 7); T(MUT);
+    doc.text(pdfText(`${srTitle()} · Sitrep · ${srPeriodText(D.from, D.to)}`), M, ph - M + 8);
+    doc.text(`Page ${i} of ${n}`, pw - M, ph - M + 8, { align: 'right' });
   }
   return doc;
 }
-function srSet(patch) { Object.assign(SR, patch); saveSR(); $('#srMsg').textContent = ''; renderSitrep(); }
+// its preview, in the Sitrep PDF drawer
+const sitrepPreview = makePreview('srp', '#srPrev', {
+  scrim: '#srExport',
+  plan() {
+    const D = sitrepData(), [w, h] = SR_PAPER[SR.paper] || SR_PAPER.letter;
+    // lay the report out once (on a scratch canvas) to count its pages
+    const n = sitrepPDF(D, SR.paper, { canvas: document.createElement('canvas'), scale: .01, page: -1 }).getNumberOfPages();
+    return { D, w, h, pages: Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: i ? `Page ${i + 1}` : 'First page' })) };
+  },
+  draw: (canvas, v, P) => sitrepPDF(P.D, SR.paper, { canvas, ...v }),
+});
+function srSet(patch) { Object.assign(SR, patch); saveSR(); $('#srMsg').textContent = ''; $('#srCopyMsg').textContent = ''; renderSitrep(); }
 $('#srPeriod').onchange = e => { const p = e.target.value; if (p === 'custom' && !SR.from) { const [a, b] = sitrepRange(); SR.from = a; SR.to = b; } srSet({ period: p }); };
 // moving the start past the end keeps the period's length; moving the end before the start makes it one day
 $('#srFrom').onchange = e => { const v = e.target.value; if (!v) return; const [a, b] = sitrepRange(); srSet({ from: v, to: v > b ? addDays(v, daysBetween(a, b)) : b }); };
@@ -1933,7 +1993,7 @@ $('#srHol').onchange = e => srSet({ hol: e.target.checked });
 $('#srPaper').onchange = e => srSet({ paper: e.target.value });
 $('#srTypes').addEventListener('change', e => { const id = e.target.dataset.srType; if (id === undefined) return; srSet({ off: e.target.checked ? SR.off.filter(x => x !== id) : [...SR.off, id] }); });
 $('#srCopy').onclick = async () => {
-  const text = sitrepText(sitrepData()), msg = $('#srMsg'); msg.className = 'msg';
+  const text = sitrepText(sitrepData()), msg = $('#srCopyMsg'); msg.className = 'msg';
   try { await navigator.clipboard.writeText(text); msg.textContent = 'Copied. Paste it into an email, chat or document.'; }
   catch {
     const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0'; document.body.append(ta); ta.select();
@@ -1942,8 +2002,9 @@ $('#srCopy').onclick = async () => {
     if (!ok) msg.className = 'msg err';
   }
 };
-$('#srPdf').onclick = async () => {
-  const msg = $('#srMsg'), btn = $('#srPdf'); msg.className = 'msg';
+$('#srPdf').onclick = () => { $('#srMsg').textContent = ''; sitrepPreview.reset(true); open('srExport'); sitrepPreview.redraw(); };
+$('#srGo').onclick = async () => {
+  const msg = $('#srMsg'), btn = $('#srGo'); msg.className = 'msg';
   if (!window.jspdf) { msg.className = 'msg err'; msg.textContent = 'The PDF tool didn’t load. Check your connection and reload the page.'; return; }
   btn.disabled = true;
   try {
@@ -2786,11 +2847,14 @@ function yearGeometry(w, h, o) {
 // jsPDF document so line breaks and "..." cuts match the download exactly.
 class CanvasDoc {
   GState = class { constructor(o) { Object.assign(this, o); } };
+  get off() { return this.only != null && this.pg !== this.only; }
   setGState(g) { this.c.globalAlpha = g.opacity ?? 1; }
-  addImage(src, fmt, x, y, w, h) { const im = bgImgEl(src); if (im?.complete && im.naturalWidth) this.c.drawImage(im, x, y, w, h); }
+  addImage(src, fmt, x, y, w, h) { if (this.off) return; const im = bgImgEl(src); if (im?.complete && im.naturalWidth) this.c.drawImage(im, x, y, w, h); }
   // dx, dy: the canvas's top-left corner on the scaled page, in canvas pixels (a zoomed preview draws only what's in view)
-  constructor(canvas, scale, dx = 0, dy = 0) {
+  // only: with a document of several pages, draw just that page (0-based); the others are laid out but not drawn
+  constructor(canvas, scale, dx = 0, dy = 0, only = null) {
     this.m = CanvasDoc.measure ||= new window.jspdf.jsPDF({ unit: 'pt', format: [612, 792] });
+    this.pg = 0; this.pages = 1; this.only = only;
     this.c = canvas.getContext('2d'); this.c.setTransform(scale, 0, 0, scale, -dx, -dy);
     this.font = ['helvetica', 'normal']; this.size = 16; this.cs = 0; this.fill = this.ink = this.draw = '#000'; this.lw = .2; this.dash = [];
   }
@@ -2805,6 +2869,7 @@ class CanvasDoc {
   setLineWidth(w) { this.lw = w; }
   setLineDashPattern(d) { this.dash = d || []; }
   text(t, x, y, opt = {}) {
+    if (this.off) return;
     const c = this.c;
     c.font = `${this.font[1] === 'bold' ? 'bold ' : ''}${this.size}px Helvetica, Arial, sans-serif`;
     if ('letterSpacing' in c) c.letterSpacing = `${this.cs}px`;
@@ -2812,12 +2877,16 @@ class CanvasDoc {
     c.fillText(String(t), x, y);
   }
   rect(x, y, w, h, st = 'S') {
+    if (this.off) return;
     const c = this.c;
     if (st.includes('F')) { c.fillStyle = this.fill; c.fillRect(x, y, w, h); }
     if (st.includes('D') || st === 'S') { c.strokeStyle = this.draw; c.lineWidth = this.lw; c.setLineDash(this.dash); c.strokeRect(x, y, w, h); }
   }
-  line(x1, y1, x2, y2) { const c = this.c; c.strokeStyle = this.draw; c.lineWidth = this.lw; c.setLineDash(this.dash); c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); }
-  link() {} addPage() {} setDisplayMode() {}
+  line(x1, y1, x2, y2) { if (this.off) return; const c = this.c; c.strokeStyle = this.draw; c.lineWidth = this.lw; c.setLineDash(this.dash); c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); }
+  link() {} setDisplayMode() {}
+  addPage() { this.pg = this.pages++; }
+  setPage(n) { this.pg = n - 1; }
+  getNumberOfPages() { return this.pages; }
 }
 
 // With view = { canvas, scale, page, dx, dy }, draws only that page onto the canvas (the live preview) and returns the
@@ -3391,7 +3460,7 @@ $('#cfList').addEventListener('click', async e => {
   if (act === 'keep') await keepOccurrence(o); else await moveOccurrence(o, act);
   renderConflicts(); render();
 });
-$('#openExport').onclick = () => { XP.z = 1; $('#xMsg').textContent = ''; $('#xTypeShade').checked = S.prefs.typeShade; $('#xWeekNums').checked = !!S.prefs.weekNums; updateExportUI(); open('export'); };
+$('#openExport').onclick = () => { exportPreview.reset(); $('#xMsg').textContent = ''; $('#xTypeShade').checked = S.prefs.typeShade; $('#xWeekNums').checked = !!S.prefs.weekNums; updateExportUI(); open('export'); };
 $$('.scrim').forEach(s => { s.addEventListener('click', e => { if (e.target === s) s.hidden = true; }); s.querySelector('.close').onclick = () => s.hidden = true; });
 
 $('#sHolColor').oninput = e => setPref({ holColor: e.target.value });
@@ -3552,162 +3621,171 @@ function updateExportUI() {
     (n.day && n.day < 32 && o.days === 'events' ? '<span class="warn">Days without a page link to their month page when month pages are included.</span>' : '');
   try { localStorage.setItem(XKEY, JSON.stringify(o)); } catch {}
 }
-/* live preview */
-// z: zoom compared with the whole page fitting the stage (1 = fit); k: CSS pixels per point at fit
-const XP = { page: 0, want: null, timer: 0, z: 1, k: 1, o: null, i: 0, w: 0, h: 0, raf: 0 };
+/* ---------- Page preview ----------
+   A live, zoomable preview of one PDF page at a time, with page arrows, used by Export PDF and by the sitrep's PDF.
+   makePreview(prefix, rootSel, { scrim, plan, draw, empty }) wires the elements #<prefix>Stage, Sizer, Canvas, Msg, Note,
+   Lbl, Back, Fwd, Jump, In, Out, Fit, Actual and ZoomLbl, and moves the preview (rootSel) beside its drawer when there's
+   room, or to the top of the drawer on narrow screens.
+     plan() → { error } | { w, h, pages: [{ id, name, group? }], groups?: [[group, label]], ... }  paper in points, pages
+     draw(canvas, { scale, page, dx, dy }, plan)    draws one page, or the part of it in view, onto the canvas
+   Returns { queue(), redraw(), reset(firstPage) }. Zoom is relative to the whole page fitting the stage (1 = fit). */
 const PT_PX = 96 / 72;            // CSS pixels per point at the printed size ("Actual size")
 const ZOOM_MAX_PRINT = 4;          // the closest zoom: 400% of the printed size
+const ZOOM_STEP = 1.5;
+function makePreview(prefix, rootSel, { scrim, plan, draw }) {
+  const el = n => $('#' + prefix + n), stage = el('Stage'), sizer = el('Sizer'), cv = el('Canvas'), msg = el('Msg');
+  // page: the index to show next; cur: the page last shown, kept when the plan changes; k: CSS pixels per point at fit
+  const X = { page: 0, cur: null, timer: 0, z: 1, k: 1, P: null, i: 0, w: 0, h: 0, raf: 0 };
+  function place() {
+    const root = $(rootSel), sc = $(scrim), drawer = sc.querySelector('.drawer'), wide = innerWidth >= 900;
+    if (wide && root.parentElement !== sc) sc.prepend(root);
+    if (!wide && root.parentElement !== drawer) drawer.querySelector('header').after(root);
+  }
+  const zoomMax = () => Math.max(1, ZOOM_MAX_PRINT * PT_PX / X.k);
+  const printPct = () => Math.round(X.k * X.z / PT_PX * 100);
+  // the point of the page (in points) at the middle of the stage
+  const viewCentre = () => { const sc = X.k * X.z; return { x: (stage.scrollLeft + stage.clientWidth / 2 - sizer.offsetLeft) / sc, y: (stage.scrollTop + stage.clientHeight / 2 - sizer.offsetTop) / sc }; };
+  function layout(focus) {
+    const sc = X.k * X.z;
+    stage.classList.toggle('zoomed', X.z > 1);
+    sizer.style.width = Math.round(X.w * sc) + 'px'; sizer.style.height = Math.round(X.h * sc) + 'px';
+    // focus: { x, y } in points to put at the stage point { ax, ay } (the middle when not given)
+    if (X.z > 1 && focus) {
+      const ax = focus.ax ?? stage.clientWidth / 2, ay = focus.ay ?? stage.clientHeight / 2;
+      stage.scrollLeft = focus.x * sc + sizer.offsetLeft - ax; stage.scrollTop = focus.y * sc + sizer.offsetTop - ay;
+    }
+    if (X.z === 1) { stage.scrollLeft = 0; stage.scrollTop = 0; }
+    zoomUI();
+  }
+  // draw the part of the page that is in view, sharp at this zoom; false when it couldn't be drawn
+  function paint() {
+    if (!X.P) return false;
+    const sc = X.k * X.z, dpr = Math.min(3, devicePixelRatio || 1), pw = Math.round(X.w * sc), ph = Math.round(X.h * sc);
+    const vx = Math.max(0, Math.min(pw, stage.scrollLeft - sizer.offsetLeft)), vy = Math.max(0, Math.min(ph, stage.scrollTop - sizer.offsetTop));
+    const vw = Math.max(1, Math.min(pw - vx, stage.clientWidth)), vh = Math.max(1, Math.min(ph - vy, stage.clientHeight));
+    cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr);
+    cv.style.width = vw + 'px'; cv.style.height = vh + 'px'; cv.style.left = vx + 'px'; cv.style.top = vy + 'px';
+    const ctx = cv.getContext('2d'); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+    try { draw(cv, { scale: sc * dpr, page: X.i, dx: vx * dpr, dy: vy * dpr }, X.P); return true; }
+    catch (err) { console.error(err); return false; }
+  }
+  function zoomUI(off) {
+    const max = X.k ? zoomMax() : 1;
+    el('ZoomLbl').textContent = off ? '–' : X.z > 1 ? `${printPct()}%` : 'Fit';
+    el('ZoomLbl').title = off ? '' : `${printPct()}% of the printed size`;
+    el('Out').disabled = off || X.z <= 1; el('Fit').disabled = off || X.z <= 1;
+    el('In').disabled = off || X.z >= max - 1e-6;
+    el('Actual').disabled = off || Math.abs(printPct() - 100) < 1 || PT_PX / X.k < 1;
+  }
+  function redraw() {
+    if ($(scrim).hidden) return;
+    place();
+    const say = t => { cv.hidden = true; sizer.hidden = true; msg.hidden = false; zoomUI(true); msg.textContent = t; el('Lbl').textContent = 'No pages'; el('Jump').replaceChildren(); el('Back').disabled = el('Fwd').disabled = true; el('Note').textContent = ''; };
+    if (!window.jspdf) return say('The preview needs the PDF tool, which didn’t load. Check your connection and reload the page.');
+    const P = plan();
+    if (P.error) return say(P.error);
+    const pages = P.pages;
+    // stay on the same page when possible, else the first page of the same kind
+    let i = X.cur ? pages.findIndex(p => p.id === X.cur.id) : -1;
+    if (i < 0 && X.cur?.group) i = pages.findIndex(p => p.group === X.cur.group);
+    if (i < 0) i = Math.min(Math.max(0, X.page), pages.length - 1);
+    const mid = X.z > 1 && X.w ? viewCentre() : null; // keep the same spot in view when the paper or the page changes
+    const cs = getComputedStyle(stage), availW = stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    if ($(rootSel).closest('.drawer')) stage.style.setProperty('--xph', `${Math.round(availW * P.h / P.w) + 20}px`);
+    const availH = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    Object.assign(X, { P, i, page: i, cur: pages[i], w: P.w, h: P.h, k: Math.max(.01, Math.min(availW / P.w, availH / P.h)) });
+    X.z = Math.min(X.z, zoomMax());
+    layout(mid);
+    cv.hidden = false; msg.hidden = true; sizer.hidden = false;
+    if (!paint()) return say('This page couldn’t be previewed.');
+    el('Lbl').textContent = `Page ${i + 1} of ${pages.length}`;
+    el('Back').disabled = i === 0; el('Fwd').disabled = i === pages.length - 1;
+    const groups = (P.groups || []).filter(([g]) => pages.some(p => p.group === g));
+    el('Jump').replaceChildren(...(groups.length > 1 ? groups.map(([g, lbl]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.textContent = lbl;
+      b.setAttribute('aria-pressed', String(pages[i].group === g));
+      b.onclick = () => go(pages.findIndex(p => p.group === g));
+      return b;
+    }) : []));
+    el('Note').textContent = `${pages[i].name}. ${X.z > 1 ? 'Drag or scroll to move around; Fit page shows all of it.' : 'Shown to scale; zoom in to check the fine details.'} Fonts can differ slightly in the PDF.`;
+    // on phones the preview is pinned to the top of the drawer: scrolling an option into view must stop below it
+    const drawer = $(scrim).querySelector('.drawer'), pinned = !!$(rootSel).closest('.drawer');
+    drawer.style.scrollPaddingTop = pinned ? $(rootSel).offsetHeight + 'px' : '';
+  }
+  const go = n => { X.page = n; X.cur = null; redraw(); };
+  // change the zoom, keeping the page point under { ax, ay } (stage pixels; the middle when not given) where it is
+  function setZoom(z, anchor = {}) {
+    if (!X.P) return;
+    const sc = X.k * X.z, ax = anchor.ax ?? stage.clientWidth / 2, ay = anchor.ay ?? stage.clientHeight / 2;
+    const pt = { x: (stage.scrollLeft + ax - sizer.offsetLeft) / sc, y: (stage.scrollTop + ay - sizer.offsetTop) / sc, ax, ay };
+    const nz = Math.max(1, Math.min(zoomMax(), z));
+    if (Math.abs(nz - X.z) < 1e-6) return;
+    const was = X.z > 1;
+    X.z = nz; layout(pt); paint();
+    if (was !== (X.z > 1)) redraw(); // the note below the preview changes
+  }
+  const zoomIn = a => setZoom(X.z * ZOOM_STEP, a), zoomOut = a => setZoom(X.z / ZOOM_STEP, a), zoomFit = () => setZoom(1);
+  el('In').onclick = () => zoomIn();
+  el('Out').onclick = () => zoomOut();
+  el('Fit').onclick = zoomFit;
+  el('Actual').onclick = () => setZoom(PT_PX / X.k);
+  stage.addEventListener('scroll', () => { if (!X.raf) X.raf = requestAnimationFrame(() => { X.raf = 0; paint(); }); });
+  // ctrl/⌘ + wheel, and a trackpad pinch, zoom around the pointer
+  stage.addEventListener('wheel', e => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    const r = stage.getBoundingClientRect();
+    setZoom(X.z * Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0025)), { ax: e.clientX - r.left, ay: e.clientY - r.top });
+  }, { passive: false });
+  // double-click zooms in on that spot; shift + double-click zooms out
+  stage.addEventListener('dblclick', e => { const r = stage.getBoundingClientRect(), a = { ax: e.clientX - r.left, ay: e.clientY - r.top }; e.shiftKey ? zoomOut(a) : zoomIn(a); });
+  // drag to move around a zoomed page
+  let pan = null;
+  stage.addEventListener('pointerdown', e => {
+    if (X.z <= 1 || e.button !== 0 || e.pointerType === 'touch') return;
+    pan = { x: e.clientX, y: e.clientY, l: stage.scrollLeft, t: stage.scrollTop, id: e.pointerId };
+    stage.setPointerCapture(e.pointerId); stage.classList.add('panning');
+  });
+  stage.addEventListener('pointermove', e => { if (pan && e.pointerId === pan.id) { stage.scrollLeft = pan.l - (e.clientX - pan.x); stage.scrollTop = pan.t - (e.clientY - pan.y); } });
+  const endPan = e => { if (pan && e.pointerId === pan.id) { pan = null; stage.classList.remove('panning'); } };
+  stage.addEventListener('pointerup', endPan);
+  stage.addEventListener('pointercancel', endPan);
+  el('Back').onclick = () => go(X.i - 1);
+  el('Fwd').onclick = () => go(X.i + 1);
+  $(rootSel).addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    // with a zoomed page, the arrow keys scroll it; otherwise they turn pages
+    if (X.z <= 1 && e.key === 'ArrowLeft' && !el('Back').disabled) { e.preventDefault(); el('Back').click(); }
+    if (X.z <= 1 && e.key === 'ArrowRight' && !el('Fwd').disabled) { e.preventDefault(); el('Fwd').click(); }
+    if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomIn(); }
+    if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomOut(); }
+    if (e.key === '0') { e.preventDefault(); zoomFit(); }
+  });
+  addEventListener('resize', () => { if (!$(scrim).hidden) queue(); });
+  const queue = () => { clearTimeout(X.timer); X.timer = setTimeout(redraw, 60); };
+  return { queue, redraw, reset(first) { X.z = 1; if (first) { X.page = 0; X.cur = null; } } };
+}
+
+/* the Export PDF preview */
 const pageId = p => p ? `${p.t}:${p.m ?? ''}:${p.k ?? ''}` : '';
 function pageName(p) {
   if (p.t === 'year') return `${pLabel()} at a glance`;
   if (p.t === 'month') { const { y, m } = pMonth(S.year, p.m); return `${MONTHS[m]} ${y}`; }
   const d = parse(p.k); return `${DOW[d.getDay()]}, ${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}`;
 }
-function placePreview() {
-  // beside the drawer when there's room, otherwise at the top of the drawer
-  const el = $('#xPrev'), wide = innerWidth >= 900, drawer = $('#export .drawer');
-  if (wide && el.parentElement !== $('#export')) $('#export').prepend(el);
-  if (!wide && el.parentElement !== drawer) drawer.querySelector('header').after(el);
-}
-function queuePreview() { clearTimeout(XP.timer); XP.timer = setTimeout(drawPreview, 60); }
-function drawPreview() {
-  if ($('#export').hidden) return;
-  placePreview();
-  const o = readExport(), cv = $('#xpCanvas'), msg = $('#xpMsg');
-  const say = t => { cv.hidden = true; $('#xpSizer').hidden = true; msg.hidden = false; updateZoomUI(true); msg.textContent = t; $('#xpLbl').textContent = 'No pages'; $('#xpJump').replaceChildren(); $('#xpBack').disabled = $('#xpFwd').disabled = true; $('#xpNote').textContent = ''; };
-  if (!window.jspdf) return say('The preview needs the PDF tool, which didn’t load. Check your connection and reload the page.');
-  const problem = paperProblem(o); if (problem) return say(problem);
-  const pages = planPages(o, byDate());
-  if (!pages.length) return say('Choose at least one kind of page to see a preview.');
-  // stay on the same page when possible, else the first page of the same kind
-  const want = XP.want ?? pageId(pages[XP.page]);
-  let i = pages.findIndex(p => pageId(p) === want);
-  if (i < 0) i = Math.max(0, pages.findIndex(p => p.t === want.split(':')[0]));
-  XP.page = i; XP.want = null;
-  const [w, h] = paperPts(o), stage = $('#xpStage'), cs = getComputedStyle(stage);
-  const availW = stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-  if ($('#xPrev').closest('.drawer')) stage.style.setProperty('--xph', `${Math.round(availW * h / w) + 20}px`);
-  const availH = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-  const k = Math.max(.01, Math.min(availW / w, availH / h));
-  // keep the same spot in the middle of the view when the paper or the page changes size
-  const mid = XP.z > 1 && XP.w ? viewCentre() : null;
-  Object.assign(XP, { o, i, w, h, k });
-  XP.z = Math.min(XP.z, zoomMax());
-  layoutPreview(mid);
-  cv.hidden = false; msg.hidden = true; $('#xpSizer').hidden = false;
-  if (!paintPreview()) return say('This page couldn’t be previewed.');
-  $('#xpLbl').textContent = `Page ${i + 1} of ${pages.length}`;
-  $('#xpBack').disabled = i === 0; $('#xpFwd').disabled = i === pages.length - 1;
-  const kinds = [['year', 'Year'], ['month', 'Months'], ['day', 'Days']].filter(([t]) => pages.some(p => p.t === t));
-  $('#xpJump').replaceChildren(...(kinds.length > 1 ? kinds.map(([t, lbl]) => {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.textContent = lbl;
-    b.setAttribute('aria-pressed', String(pages[i].t === t));
-    b.onclick = () => { XP.page = pages.findIndex(p => p.t === t); drawPreview(); };
-    return b;
-  }) : []));
-  $('#xpNote').textContent = `${pageName(pages[i])}. ${XP.z > 1 ? 'Drag or scroll to move around; Fit page shows all of it.' : 'Shown to scale; zoom in to check the fine details.'} Fonts can differ slightly in the PDF.`;
-  // on phones the preview is pinned to the top of the drawer: scrolling an option into view must stop below it
-  const drawer = $('#export .drawer'), pinned = !!$('#xPrev').closest('.drawer');
-  drawer.style.scrollPaddingTop = pinned ? $('#xPrev').offsetHeight + 'px' : '';
-}
-// the page at the zoom: its size on screen and where the stage is scrolled to
-const zoomMax = () => Math.max(1, ZOOM_MAX_PRINT * PT_PX / XP.k);
-const printPct = () => Math.round(XP.k * XP.z / PT_PX * 100);
-function viewCentre() {
-  // the point of the page (in points) at the middle of the stage
-  const st = $('#xpStage'), sz = $('#xpSizer'), sc = XP.k * XP.z;
-  return { x: (st.scrollLeft + st.clientWidth / 2 - sz.offsetLeft) / sc, y: (st.scrollTop + st.clientHeight / 2 - sz.offsetTop) / sc };
-}
-function layoutPreview(focus) {
-  const st = $('#xpStage'), sz = $('#xpSizer'), sc = XP.k * XP.z;
-  st.classList.toggle('zoomed', XP.z > 1);
-  sz.style.width = Math.round(XP.w * sc) + 'px'; sz.style.height = Math.round(XP.h * sc) + 'px';
-  // focus: { x, y } in points to put at the stage point { ax, ay } (the middle when not given)
-  if (XP.z > 1 && focus) {
-    const ax = focus.ax ?? st.clientWidth / 2, ay = focus.ay ?? st.clientHeight / 2;
-    st.scrollLeft = focus.x * sc + sz.offsetLeft - ax; st.scrollTop = focus.y * sc + sz.offsetTop - ay;
-  }
-  if (XP.z === 1) { st.scrollLeft = 0; st.scrollTop = 0; }
-  updateZoomUI();
-}
-// draw the part of the page that is in view, sharp at this zoom; false when it couldn't be drawn
-function paintPreview() {
-  if (!XP.o) return false;
-  const st = $('#xpStage'), sz = $('#xpSizer'), cv = $('#xpCanvas'), sc = XP.k * XP.z, dpr = Math.min(3, devicePixelRatio || 1);
-  const pw = Math.round(XP.w * sc), ph = Math.round(XP.h * sc);
-  const vx = Math.max(0, Math.min(pw, st.scrollLeft - sz.offsetLeft)), vy = Math.max(0, Math.min(ph, st.scrollTop - sz.offsetTop));
-  const vw = Math.max(1, Math.min(pw - vx, st.clientWidth)), vh = Math.max(1, Math.min(ph - vy, st.clientHeight));
-  cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr);
-  cv.style.width = vw + 'px'; cv.style.height = vh + 'px'; cv.style.left = vx + 'px'; cv.style.top = vy + 'px';
-  const ctx = cv.getContext('2d'); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
-  try { buildPDF(XP.o, { canvas: cv, scale: sc * dpr, page: XP.i, dx: vx * dpr, dy: vy * dpr }); return true; }
-  catch (err) { console.error(err); return false; }
-}
-function updateZoomUI(off) {
-  const max = XP.k ? zoomMax() : 1;
-  $('#xpZoomLbl').textContent = off ? '–' : XP.z > 1 ? `${printPct()}%` : 'Fit';
-  $('#xpZoomLbl').title = off ? '' : `${printPct()}% of the printed size`;
-  $('#xpOut').disabled = off || XP.z <= 1; $('#xpFit').disabled = off || XP.z <= 1;
-  $('#xpIn').disabled = off || XP.z >= max - 1e-6;
-  $('#xpActual').disabled = off || Math.abs(printPct() - 100) < 1 || PT_PX / XP.k < 1;
-}
-// change the zoom, keeping the page point under { ax, ay } (stage pixels; the middle when not given) where it is
-function setZoom(z, anchor = {}) {
-  if (!XP.o) return;
-  const st = $('#xpStage'), sz = $('#xpSizer'), sc = XP.k * XP.z;
-  const ax = anchor.ax ?? st.clientWidth / 2, ay = anchor.ay ?? st.clientHeight / 2;
-  const pt = { x: (st.scrollLeft + ax - sz.offsetLeft) / sc, y: (st.scrollTop + ay - sz.offsetTop) / sc, ax, ay };
-  const nz = Math.max(1, Math.min(zoomMax(), z));
-  if (Math.abs(nz - XP.z) < 1e-6) return;
-  const was = XP.z > 1;
-  XP.z = nz;
-  layoutPreview(pt);
-  paintPreview();
-  if (was !== (XP.z > 1)) drawPreview(); // the note below the preview changes
-}
-const ZOOM_STEP = 1.5;
-const zoomIn = a => setZoom(XP.z * ZOOM_STEP, a), zoomOut = a => setZoom(XP.z / ZOOM_STEP, a), zoomFit = () => setZoom(1);
-const queuePaint = () => { if (!XP.raf) XP.raf = requestAnimationFrame(() => { XP.raf = 0; paintPreview(); }); };
-$('#xpIn').onclick = () => zoomIn();
-$('#xpOut').onclick = () => zoomOut();
-$('#xpFit').onclick = zoomFit;
-$('#xpActual').onclick = () => setZoom(PT_PX / XP.k);
-$('#xpStage').addEventListener('scroll', queuePaint);
-// ctrl/⌘ + wheel, and a trackpad pinch, zoom around the pointer
-$('#xpStage').addEventListener('wheel', e => {
-  if (!e.ctrlKey && !e.metaKey) return;
-  e.preventDefault();
-  const r = $('#xpStage').getBoundingClientRect();
-  setZoom(XP.z * Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0025)), { ax: e.clientX - r.left, ay: e.clientY - r.top });
-}, { passive: false });
-// double-click zooms in on that spot; shift + double-click zooms out
-$('#xpStage').addEventListener('dblclick', e => {
-  const r = $('#xpStage').getBoundingClientRect(), a = { ax: e.clientX - r.left, ay: e.clientY - r.top };
-  e.shiftKey ? zoomOut(a) : zoomIn(a);
+const exportPreview = makePreview('xp', '#xPrev', {
+  scrim: '#export',
+  plan() {
+    const o = readExport(), problem = paperProblem(o); if (problem) return { error: problem };
+    const pages = planPages(o, byDate());
+    if (!pages.length) return { error: 'Choose at least one kind of page to see a preview.' };
+    const [w, h] = paperPts(o);
+    return { o, w, h, pages: pages.map(p => ({ id: pageId(p), name: pageName(p), group: p.t })), groups: [['year', 'Year'], ['month', 'Months'], ['day', 'Days']] };
+  },
+  draw: (canvas, v, P) => buildPDF(P.o, { canvas, ...v }),
 });
-// drag to move around a zoomed page
-let pan = null;
-$('#xpStage').addEventListener('pointerdown', e => {
-  if (XP.z <= 1 || e.button !== 0 || e.pointerType === 'touch') return;
-  const st = $('#xpStage'); pan = { x: e.clientX, y: e.clientY, l: st.scrollLeft, t: st.scrollTop, id: e.pointerId };
-  st.setPointerCapture(e.pointerId); st.classList.add('panning');
-});
-$('#xpStage').addEventListener('pointermove', e => { if (pan && e.pointerId === pan.id) { const st = $('#xpStage'); st.scrollLeft = pan.l - (e.clientX - pan.x); st.scrollTop = pan.t - (e.clientY - pan.y); } });
-const endPan = e => { if (pan && e.pointerId === pan.id) { pan = null; $('#xpStage').classList.remove('panning'); } };
-$('#xpStage').addEventListener('pointerup', endPan);
-$('#xpStage').addEventListener('pointercancel', endPan);
-$('#xpBack').onclick = () => { XP.page--; drawPreview(); };
-$('#xpFwd').onclick = () => { XP.page++; drawPreview(); };
-$('#xPrev').addEventListener('keydown', e => {
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
-  // with a zoomed page, the arrow keys scroll it; otherwise they turn pages
-  if (XP.z <= 1 && e.key === 'ArrowLeft' && !$('#xpBack').disabled) { e.preventDefault(); $('#xpBack').click(); }
-  if (XP.z <= 1 && e.key === 'ArrowRight' && !$('#xpFwd').disabled) { e.preventDefault(); $('#xpFwd').click(); }
-  if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomIn(); }
-  if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomOut(); }
-  if (e.key === '0') { e.preventDefault(); zoomFit(); }
-});
-addEventListener('resize', () => { if (!$('#export').hidden) queuePreview(); });
+// every PDF preview that is open redraws: a picture it shows has loaded, or the planner changed
+function queuePreview() { exportPreview.queue(); sitrepPreview?.queue(); }
 $('#xPresets').addEventListener('change', e => {
   const p = PRESETS[e.target.value]; if (!p) { updateExportUI(); return; }
   $('#xYear').checked = p.year; $('#xMonths').checked = p.months; $('#xDays').value = p.days; $('#xFrom').value = 0; $('#xTo').value = 11;
@@ -4541,7 +4619,7 @@ $('#olExport').addEventListener('change', updateOutlookExport);
 $('#olExpGo').onclick = runOutlookExport;
 
 window.addEventListener('hashchange', route);
-window.__planner = { S, Store, Cal, sitrepData, sitrepText, sitrepPDF, dayPic, boxPic, evPic, emojiCode, openCalendar, createCalendar, deleteCalendar, bgLook, washed, dayBox, pRange, pLabel, pYearOf, pHolidays, buildPDF, render, planPages, readExport, writeExport, updateExportUI, holidays, expandAll, eventsOn, yearConflicts, buildICS: (l, h) => buildICS(l, h), parseICS };
+window.__planner = { S, Store, Cal, CanvasDoc, sitrepData, sitrepText, sitrepPDF, dayPic, boxPic, evPic, emojiCode, openCalendar, createCalendar, deleteCalendar, bgLook, washed, dayBox, pRange, pLabel, pYearOf, pHolidays, buildPDF, render, planPages, readExport, writeExport, updateExportUI, holidays, expandAll, eventsOn, yearConflicts, buildICS: (l, h) => buildICS(l, h), parseICS };
 initStore().then(() => { syncSettingsUI(); applyPrefs(); });
 updateCalUI(); syncSettingsUI(); applyPrefs(); route();
 })();
