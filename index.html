@@ -1199,6 +1199,8 @@ function seriesDates(e, fromKey, toKey) {
      emojiCode(text) → code | ''                   the picture code for a typed or pasted emoji */
 const PIC_CDN = 'https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.1.0/assets/svg/';
 const PIC_CREDIT = 'Day pictures: Twemoji by Twitter, Inc. and contributors, CC BY 4.0';
+// how strongly a shaded weekend covers a calendar background, as on screen (60% of the weekend color)
+const WE_ALPHA = .6;
 const PIC_PX = 384, PIC_T = 60; // PNG size for print; default transparency in %
 const picURL = c => PIC_CDN + c + '.svg';
 const picOK = c => typeof c === 'string' && /^[0-9a-f]{2,6}(-[0-9a-f]{2,6}){0,7}$/.test(c);
@@ -3276,9 +3278,15 @@ function buildPDF(o, view) {
     const top = cy + pd + c.numSz, room = c.showEv ? bottom - top + c.evSz * .01 : 0, moreH = c.evSz * 1.2;
     const box = dayBox({ weekday: wd, holiday: hh, events: list, typeShade: o.typeShade, room, heightOf: e => c.evSz * sizeK(e) * 1.2, moreHeight: moreH });
     const bands = box.shadeWeekend ? [WE] : box.bands.map(b => b.type ? mixWhite(b.type.color, S.prefs.typeStr / 100) : b.holiday === 'observed' ? OBS : HOL);
-    if (BG && bands.length) doc.setGState(new doc.GState({ opacity: .72 })); // shading lets the background show through
-    bands.forEach((b, j) => { F(b); doc.rect(cx + cw * j / bands.length, cy, cw / bands.length + (j < bands.length - 1 ? .2 : 0), ch, 'F'); });
-    if (BG && bands.length) doc.setGState(new doc.GState({ opacity: 1 }));
+    // over a calendar background the shading is see-through, as on screen: the type's (or holiday's) own color at the
+    // shade strength, rather than that pale color drawn solid
+    const glass = !BG ? null : box.shadeWeekend ? [[WE, WE_ALPHA]] : box.bands.map(b => b.type ? [hexRgb(b.type.color), S.prefs.typeStr / 100]
+      : [hexRgb(S.prefs.holColor), S.prefs.holStr / 100 * (b.holiday === 'observed' ? .5 : 1)]);
+    bands.forEach((b, j) => {
+      if (glass) doc.setGState(new doc.GState({ opacity: glass[j][1] }));
+      F(glass ? glass[j][0] : b); doc.rect(cx + cw * j / bands.length, cy, cw / bands.length + (j < bands.length - 1 ? .2 : 0), ch, 'F');
+    });
+    if (glass && bands.length) doc.setGState(new doc.GState({ opacity: 1 }));
     const picK = PIC_PRINT[o.picPrint] ?? PIC_PRINT.soft, pic = picK ? boxPic(k, list) : null;
     // over a picture, text gets a halo in the box's own color so it reads clearly
     const haloC = pic ? (bands.length ? [0, 1, 2].map(i => Math.round(bands.reduce((t, b) => t + b[i], 0) / bands.length)) : [255, 255, 255]) : null;
