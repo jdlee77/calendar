@@ -863,6 +863,11 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
       <label class="check"><input type="checkbox" id="xEvTitles" checked> Show event titles on the year page</label>
       <label class="check"><input type="checkbox" id="xTypeShade"> Shade days by event type</label>
       <label class="check"><input type="checkbox" id="xWeekNums"> Show week numbers</label>
+      <label class="field"><span>Day pictures in print</span><select id="xPicPrint">
+        <option value="soft">Soft: faint, behind the text (best for reading)</option>
+        <option value="medium">Medium</option>
+        <option value="full">As on screen</option>
+        <option value="off">No pictures</option></select></label>
       <label class="check"><input type="checkbox" id="xGray"> Black and white (saves color ink)</label>
       <label class="check"><input type="checkbox" id="xBookmarks" checked> Add a bookmark list of months and days</label>
       <label class="check" id="xBgRow"><input type="checkbox" id="xBg" checked> Print the calendar background on year and month pages</label>
@@ -1206,6 +1211,8 @@ function boxPic(k, events = []) {
 const picName = c => { for (const [, list] of PIC_LIBRARY) { const hit = list.find(([x]) => x === c); if (hit) return hit[1].split(' ').slice(0, 2).join(' '); }
   try { return String.fromCodePoint(...c.split('-').map(h => parseInt(h, 16))); } catch { return 'picture'; } };
 const picAlpha = p => 1 - (p.t ?? PIC_T) / 100;
+// in print a picture is fainter than on screen, so it doesn't overpower the text in the box: its strength is scaled by this
+const PIC_PRINT = { soft: .4, medium: .65, full: 1, off: 0 };
 const picPNGs = new Map(), picWaits = new Map();
 function loadPic(code, gray = false) {
   const id = code + (gray ? 'g' : '');
@@ -3112,6 +3119,7 @@ class CanvasDoc {
   setFillColor(r, g, b) { this.fill = `rgb(${r},${g},${b})`; }
   setDrawColor(r, g, b) { this.draw = `rgb(${r},${g},${b})`; }
   setLineWidth(w) { this.lw = w; }
+  setLineJoin(j) { this.join = j; }
   setLineDashPattern(d) { this.dash = d || []; }
   text(t, x, y, opt = {}) {
     if (this.off) return;
@@ -3119,6 +3127,7 @@ class CanvasDoc {
     c.font = `${this.font[1] === 'bold' ? 'bold ' : ''}${this.size}px Helvetica, Arial, sans-serif`;
     if ('letterSpacing' in c) c.letterSpacing = `${this.cs}px`;
     c.fillStyle = this.ink; c.textBaseline = 'alphabetic'; c.textAlign = opt.align || 'left';
+    if (opt.renderingMode === 'stroke') { c.strokeStyle = this.draw; c.lineWidth = this.lw; c.lineJoin = this.join || 'miter'; c.setLineDash([]); c.strokeText(String(t), x, y); c.lineJoin = 'miter'; return; }
     c.fillText(String(t), x, y);
   }
   rect(x, y, w, h, st = 'S') {
@@ -3189,10 +3198,16 @@ function buildPDF(o, view) {
     if (BG && bands.length) doc.setGState(new doc.GState({ opacity: .72 })); // shading lets the background show through
     bands.forEach((b, j) => { F(b); doc.rect(cx + cw * j / bands.length, cy, cw / bands.length + (j < bands.length - 1 ? .2 : 0), ch, 'F'); });
     if (BG && bands.length) doc.setGState(new doc.GState({ opacity: 1 }));
-    const pic = boxPic(k, list);
+    const picK = PIC_PRINT[o.picPrint] ?? PIC_PRINT.soft, pic = picK ? boxPic(k, list) : null;
+    // over a picture, text gets a halo in the box's own color so it reads clearly
+    const haloC = pic ? (bands.length ? [0, 1, 2].map(i => Math.round(bands.reduce((t, b) => t + b[i], 0) / bands.length)) : [255, 255, 255]) : null;
+    const say = (t, x, y, z) => {
+      if (haloC) { doc.setDrawColor(...haloC); doc.setLineWidth(z * .32); doc.setLineJoin?.('round'); doc.text(t, x, y, { renderingMode: 'stroke' }); doc.setLineJoin?.('miter'); doc.setLineWidth(c.lw); }
+      doc.text(t, x, y);
+    };
     if (pic) {
       const src = picPNG(pic.e, o.gray), sz = Math.min(cw * .76, ch * .72), px = cx + (cw - sz) / 2, py = cy + ch * .18 + (ch * .72 - sz) / 2;
-      if (src) { doc.setGState(new doc.GState({ opacity: picAlpha(pic), 'stroke-opacity': BLEND_MARK })); doc.addImage(src, 'PNG', px, py, sz, sz, 'pic' + pic.e + (o.gray ? 'g' : ''), 'FAST'); doc.setGState(new doc.GState({ opacity: 1, 'stroke-opacity': BLEND_NORMAL })); }
+      if (src) { doc.setGState(new doc.GState({ opacity: picAlpha(pic) * picK, 'stroke-opacity': BLEND_MARK })); doc.addImage(src, 'PNG', px, py, sz, sz, 'pic' + pic.e + (o.gray ? 'g' : ''), 'FAST'); doc.setGState(new doc.GState({ opacity: 1, 'stroke-opacity': BLEND_NORMAL })); }
       picsDrawn = true;
     }
     D(LINE); doc.rect(cx, cy, cw, ch, 'S');
@@ -3216,16 +3231,16 @@ function buildPDF(o, view) {
       if (box.more) blocks[box.more.group].push({ more: `+${box.more.count} more`, z: c.evSz, h: moreH, lh: moreH });
       const hOf = b => b.reduce((a, x) => a + x.h, 0), hT = hOf(blocks.top), hM = hOf(blocks.middle), hB = hOf(blocks.bottom);
       const draw = (items, ty) => { for (const it of items) {
-        if (it.more) { doc.setFont('helvetica', 'normal'); doc.setFontSize(it.z); T(MUT); doc.text(it.more, cx + pd, ty + it.z * .95); ty += it.h; continue; }
+        if (it.more) { doc.setFont('helvetica', 'normal'); doc.setFontSize(it.z); T(MUT); say(it.more, cx + pd, ty + it.z * .95, it.z); ty += it.h; continue; }
         const { e, z } = it; doc.setFontSize(z); doc.setFont('helvetica', sizeOf(e) === 1 ? 'bold' : 'normal');
         F(evC(e)); doc.rect(cx + pd, ty + z * .95 - z * .62, z * .6, z * .6, 'F'); T(inkOf(e) ? hexRgb(inkOf(e)) : sizeOf(e) === 3 ? MUT : INK);
-        for (const ln of it.lines) { doc.text(ln, cx + pd + z * .9, ty + z * .95); ty += it.lh; }
+        for (const ln of it.lines) { say(ln, cx + pd + z * .9, ty + z * .95, z); ty += it.lh; }
       } };
       draw(blocks.top, top);
       draw(blocks.bottom, top + room - hB);
       draw(blocks.middle, Math.max(top + hT, (top + hT + top + room - hB - hM) / 2));
     }
-    if (hLines.length) { doc.setFont('helvetica', 'bold'); doc.setFontSize(hSzFit); T(HINK); hLines.forEach((ln, j) => doc.text(ln, cx + pd, cy + ch - pd - (hLines.length - 1 - j) * hSzFit * 1.1)); }
+    if (hLines.length) { doc.setFont('helvetica', 'bold'); doc.setFontSize(hSzFit); T(HINK); hLines.forEach((ln, j) => say(ln, cx + pd, cy + ch - pd - (hLines.length - 1 - j) * hSzFit * 1.1, hSzFit)); }
     link(cx, cy, cw, ch, dayPage[k] || c.fallback);
   }
 
@@ -3817,13 +3832,13 @@ function readExport() {
   let from = +$('#xFrom').value, to = +$('#xTo').value; if (from > to) [from, to] = [to, from];
   return { year: $('#xYear').checked, months: $('#xMonths').checked, days: $('#xDays').value, dayLayout: $('#xDayLayout').value, from, to, ys: rangeYs,
     size: $('#xSize').value, cw: parseFloat($('#xCW').value), ch: parseFloat($('#xCH').value), cu: $('#xCU').value,
-    orient: radioVal('xo'), margin: radioVal('xm'), textSize: radioVal('xt') || 'standard', evTitles: $('#xEvTitles').checked, typeShade: $('#xTypeShade').checked, weekNums: $('#xWeekNums').checked, gray: $('#xGray').checked, bookmarks: $('#xBookmarks').checked, bg: $('#xBg').checked };
+    orient: radioVal('xo'), margin: radioVal('xm'), textSize: radioVal('xt') || 'standard', evTitles: $('#xEvTitles').checked, picPrint: $('#xPicPrint').value, typeShade: $('#xTypeShade').checked, weekNums: $('#xWeekNums').checked, gray: $('#xGray').checked, bookmarks: $('#xBookmarks').checked, bg: $('#xBg').checked };
 }
 function writeExport(o) {
   $('#xYear').checked = o.year; $('#xMonths').checked = o.months; $('#xDays').value = o.days; $('#xDayLayout').value = o.dayLayout;
   $('#xFrom').value = o.from; $('#xTo').value = o.to; rangeYs = o.ys || 0; if (PAPER[o.size] || o.size === 'custom') $('#xSize').value = o.size;
   $('#xCW').value = o.cw; $('#xCH').value = o.ch; $('#xCU').value = o.cu;
-  setRadio('xo', o.orient); setRadio('xm', o.margin); setRadio('xt', o.textSize || 'standard'); $('#xEvTitles').checked = o.evTitles; $('#xTypeShade').checked = o.typeShade !== false; $('#xWeekNums').checked = !!o.weekNums; $('#xGray').checked = o.gray; $('#xBookmarks').checked = o.bookmarks; $('#xBg').checked = o.bg !== false;
+  setRadio('xo', o.orient); setRadio('xm', o.margin); setRadio('xt', o.textSize || 'standard'); $('#xEvTitles').checked = o.evTitles; $('#xPicPrint').value = PIC_PRINT[o.picPrint] != null ? o.picPrint : 'soft'; $('#xTypeShade').checked = o.typeShade !== false; $('#xWeekNums').checked = !!o.weekNums; $('#xGray').checked = o.gray; $('#xBookmarks').checked = o.bookmarks; $('#xBg').checked = o.bg !== false;
 }
 function matchPreset() {
   const o = readExport(), full = o.from === 0 && o.to === 11;

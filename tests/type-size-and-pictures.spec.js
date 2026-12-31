@@ -123,7 +123,7 @@ test('the PDF prints day pictures, with a credit line', async ({ page }) => {
   });
   await page.click('#openExport');
   await page.waitForFunction(() => window.__drawn.length > 0 && window.__credit);
-  expect(await page.evaluate(() => window.__drawn[0])).toBeCloseTo(0.5, 2);
+  expect(await page.evaluate(() => window.__drawn[0])).toBeCloseTo(0.5 * 0.4, 2); // 50% on screen, printed soft (40% of that) by default
   // the download carries the picture as an image
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#xGo')]);
   const pdf = require('fs').readFileSync(await dl.path()).toString('latin1');
@@ -283,5 +283,43 @@ test('day pictures blend into what is behind them, on screen and in the PDF', as
   for (let i = 1; i < n; i++) { const [off, , t] = rows[3 + i].split(' '); if (t === 'n') expect(pdf.slice(+off, +off + 12)).toMatch(new RegExp(`^${i} 0 obj`)); }
   const sx = +pdf.match(/startxref\n(\d+)/)[1];
   expect(pdf.slice(sx, sx + 4)).toBe('xref');
+  expect(errors).toEqual([]);
+});
+
+test('in print, pictures are softer than on screen and text over them gets a halo; the strength can be chosen', async ({ page }) => {
+  const errors = await open(page);
+  await page.evaluate(() => { const P = window.__planner; P.S.prefs.dayPics = { '2027-01-05': { e: '1f382', t: 40 } }; P.render(); });
+  await seedBirthdays(page);
+  await page.click('#openExport');
+  await expect(page.locator('#xpLbl')).toHaveText(/Page 1 of/);
+  await expect(page.locator('#xPicPrint')).toHaveValue('soft'); // the default
+  const alphas = async () => {
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#xGo')]);
+    const pdf = require('fs').readFileSync(await dl.path()).toString('latin1');
+    return [...pdf.matchAll(/\/ca ([\d.]+)\n\/CA 1\n\/BM \/Multiply/g)].map(m => +m[1]);
+  };
+  // screen strength 0.6 (40% see-through); soft prints it at 40% of that, "as on screen" at full
+  expect(Math.max(...await alphas())).toBeCloseTo(.24, 2);
+  await page.selectOption('#xPicPrint', 'full');
+  expect(Math.max(...await alphas())).toBeCloseTo(.6, 2);
+  await page.selectOption('#xPicPrint', 'off');
+  expect(await alphas()).toEqual([]);
+  // the halo: text over a picture is first drawn as a stroke in the box's color, only where there's a picture
+  const strokes = await page.evaluate(() => {
+    const P = window.__planner, orig = P.CanvasDoc.prototype.text, out = {};
+    P.S.events.b1.pic = { e: '1f382', t: 40 }; // a titled day with a picture
+    for (const v of ['soft', 'off']) {
+      let n = 0; P.CanvasDoc.prototype.text = function (t, x, y, opt = {}) { if (opt.renderingMode === 'stroke') n++; return orig.call(this, t, x, y, opt); };
+      P.buildPDF({ ...P.readExport(), year: true, months: false, days: 'none', picPrint: v }, { canvas: document.createElement('canvas'), scale: .5, page: 0, dx: 0, dy: 0 });
+      out[v] = n;
+    }
+    P.CanvasDoc.prototype.text = orig; return out;
+  });
+  expect(strokes.soft).toBeGreaterThan(0);
+  expect(strokes.off).toBe(0);
+  // remembered with the other export choices
+  await page.selectOption('#xPicPrint', 'medium');
+  await page.reload(); await page.waitForFunction(() => window.__planner);
+  await expect(page.locator('#xPicPrint')).toHaveValue('medium');
   expect(errors).toEqual([]);
 });
