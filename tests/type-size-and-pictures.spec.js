@@ -130,3 +130,36 @@ test('the PDF prints day pictures, with a credit line', async ({ page }) => {
   expect((pdf.match(/\/Subtype \/Image/g) || []).length).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
+
+test('one setting moves every event of a type in its day box, except those with their own position', async ({ page }) => {
+  const errors = await open(page);
+  await seedBirthdays(page);
+  await page.evaluate(() => { const P = window.__planner; P.S.events.b2.pos = 'top'; P.render(); }); // Mom: top on purpose
+  const inGroup = (k, group) => page.locator(`[data-date="${k}"] ${group === 'top' ? '> .chip' : group === 'middle' ? '.cpm .chip' : '.cpb .chip'}`);
+  await expect(inGroup('2027-01-12', 'top')).toHaveCount(1);
+  await page.click('#openSettings');
+  await page.selectOption('#sTypes .trow[data-id=birthday] select[data-f=pos]', 'bottom');
+  await page.keyboard.press('Escape');
+  await expect(inGroup('2027-01-12', 'bottom')).toHaveText(['Sam birthday']);
+  await expect(inGroup('2027-01-20', 'top')).toHaveText(['Mom birthday']);   // its own: top
+  expect(await page.evaluate(() => window.__planner.S.prefs.types.find(t => t.id === 'birthday').pos)).toBe('bottom');
+  // the form offers the type's position; choosing it stores nothing of the event's own
+  await page.click('[data-date="2027-01-20"]');
+  await page.click('.ev[data-id="b2"]');
+  await expect(page.locator('#fPos option').first()).toHaveText('Same as its type (Bottom)');
+  await expect(page.locator('#fPos')).toHaveValue('top');
+  await page.selectOption('#fPos', '');
+  await page.click('#saveBtn');
+  expect(await page.evaluate(() => 'pos' in window.__planner.S.events.b2)).toBe(false);
+  await page.click('#backYear');
+  await expect(inGroup('2027-01-20', 'bottom')).toHaveText(['Mom birthday']);
+  // the middle, then back to the top (stored as no value)
+  await page.click('#openSettings');
+  await page.selectOption('#sTypes .trow[data-id=birthday] select[data-f=pos]', 'middle');
+  await expect(inGroup('2027-01-12', 'middle')).toHaveText(['Sam birthday']);
+  await page.selectOption('#sTypes .trow[data-id=birthday] select[data-f=pos]', 'top');
+  await page.keyboard.press('Escape');
+  await expect(inGroup('2027-01-12', 'top')).toHaveText(['Sam birthday']);
+  expect(await page.evaluate(() => window.__planner.S.prefs.types.find(t => t.id === 'birthday').pos)).toBeUndefined();
+  expect(errors).toEqual([]);
+});

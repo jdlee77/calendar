@@ -80,7 +80,7 @@ _Avoid_: long event, banner event
 _Avoid_: cell, square, tile
 
 **Position**
-: Where an event's title sits in its day box: top, middle or bottom. Top is the default and is stored as no value. Top events stack under the date, bottom events sit above the holiday name, and middle events are centered in the space between. It applies to the year view and the year and month pages of PDFs, not to day pages.
+: Where an event's title sits in its day box: top, middle or bottom. Like **text size**, an event either has its own position or, stored as no value, follows its **event type's position** (top unless set), so a whole group can be moved at once. One date of a series stores 'type' to follow the type. Top events stack under the date, bottom events sit above the holiday name, and middle events are centered in the space between. It applies to the year view and the year and month pages of PDFs, not to day pages.
 _Avoid_: alignment, placement
 
 **Text size**
