@@ -175,6 +175,12 @@ button.cell:hover{box-shadow:inset 0 0 0 2px var(--accent);z-index:1}
 .cell{isolation:isolate}
 .cell .dpic{position:absolute;left:12%;top:18%;width:76%;height:72%;object-fit:contain;z-index:-1;pointer-events:none;user-select:none}
 .dhpic{width:52px;height:52px;object-fit:contain;flex:none}
+#dayPicD{z-index:30} /* opens over Settings when choosing a type's picture */
+.tpic{padding:3px 8px;font-size:12px;gap:5px}
+.tpic img{width:20px;height:20px;object-fit:contain}
+.fpic{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.fpic img{width:34px;height:34px;object-fit:contain;border:1px solid var(--line-soft);border-radius:6px;background:var(--weekend);padding:2px}
+.fpic span{font-size:13px;flex:1;min-width:12ch}
 .dpprev{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:start}
 .dpbox{position:relative;width:118px;height:104px;border:1px solid var(--line);background:var(--paper);border-radius:4px;isolation:isolate;overflow:hidden}
 .dpbox .n{position:absolute;left:6px;top:5px;font-weight:700;font-size:12px}
@@ -480,6 +486,9 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
           <div class="field"><label class="lbl" for="fPos">Position in the day box</label>
             <select id="fPos"><option value="">Same as its type</option><option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option></select>
             <span class="note">Where the title sits in its day box on the year view and printed pages. Same as its type follows the position set for the event type in Settings.</span></div>
+          <div class="field"><span class="lbl">Picture on its day box</span>
+            <div class="fpic"><img id="fPicThumb" alt="" hidden><span id="fPicTxt">Same as its type</span><button type="button" class="btn" id="fPicBtn">Choose</button></div>
+            <span class="note">Shown behind the day’s text unless the day has its own picture. Saved with the event.</span></div>
           <label class="field"><span>Location</span><input type="text" id="fLoc" maxlength="200" placeholder="e.g. Lisbon, Portugal"></label>
           <label class="field"><span>Notes</span><textarea id="fNotes" maxlength="4000" placeholder="Details, reminders…"></textarea></label>
           <div class="subbox" id="moveBox" hidden>
@@ -531,13 +540,14 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
       <div class="dpside">
         <label class="field"><span>Transparency: <b id="dpTVal">60%</b></span><input type="range" id="dpT" min="0" max="90" step="5" value="60" aria-describedby="dpTNote"><span class="note" id="dpTNote">More transparent keeps the day’s text easy to read.</span></label>
         <label class="check"><input type="checkbox" id="dpYearly"> <span>Every year on <span id="dpEvery"></span></span></label>
-        <button class="btn danger" type="button" id="dpRemove" style="align-self:flex-start" hidden>Remove picture</button>
+        <div class="inline"><button class="btn danger" type="button" id="dpRemove" hidden>Remove picture</button><button class="btn" type="button" id="dpNone" hidden>No picture on this day</button></div>
       </div>
     </div>
     <label class="field"><span>Find a picture</span><input type="search" id="dpSearch" placeholder="e.g. cake, balloon, beach, graduation" autocomplete="off"></label>
     <div class="dpgrid" id="dpGrid"></div>
     <div class="field"><label class="lbl" for="dpEmoji">Or type or paste any emoji</label>
       <div class="inline"><input type="text" id="dpEmoji" maxlength="24" placeholder="🎉" style="width:7em"><button class="btn" type="button" id="dpEmojiGo">Use it</button></div></div>
+    <button class="btn primary" type="button" id="dpDone" style="align-self:flex-start" hidden>Done</button>
     <p class="msg" id="dpMsg" role="status"></p>
     <p class="note" style="margin:0">Pictures come from <a href="https://github.com/jdecked/twemoji" target="_blank" rel="noopener">Twemoji</a>, an open-source picture set (graphics CC BY 4.0, by Twitter, Inc. and contributors), and load from the internet. They show behind the day’s text on the year view and on printed year and month pages, over any calendar background. Pages that use them get a small credit line.</p>
   </aside>
@@ -1083,9 +1093,13 @@ function seriesDates(e, fromKey, toKey) {
    A picture on one date's day box (CONTEXT.md › Day picture), from the open-source Twemoji set, drawn over the calendar
    background and the box's shading and under its text, on the year view and on PDF year and month pages.
    Kept with the open calendar's settings: prefs.dayPics = { 'YYYY-MM-DD' | '*-MM-DD': { e: picture code, t: transparency } };
-   a '*' key repeats every year, and a date's own picture wins over a yearly one. prefs.picsOn === false hides them all.
-     dayPic(dateKey) → { e, t, yearly } | null     the picture on a date (ignores picsOn)
-     shownPic(dateKey)                             the same, or null while day pictures are hidden
+   a '*' key repeats every year, and a date's own picture wins over a yearly one. e 'none' means no picture on that date.
+   An event type can have a default picture (type.pic), and an event can have its own (event.pic, or { e: 'none' }).
+   What a day box shows: the date's own picture, or else the picture of the first event on its first day that has one
+   (its own, or else its type's), taking events in position order. prefs.picsOn === false hides them all.
+     dayPic(dateKey) → { e, t, yearly } | null     the date's own picture, e may be 'none' (ignores picsOn)
+     evPic(event) → { e, t } | null                an event's picture: its own, else its type's; null for none
+     boxPic(dateKey, events) → { e, t, from } | null   what the day box shows (from: the event it came from, if any)
      picURL(code), picAlpha(pic)                   where its SVG is; how opaque to draw it (0.1–1)
      picPNG(code, gray) → data URL | null          a PNG for the PDF and its preview; null while it loads (the preview redraws)
      loadPics(codes, gray) → Promise               have them ready before a PDF is made
@@ -1095,11 +1109,26 @@ const PIC_CREDIT = 'Day pictures: Twemoji by Twitter, Inc. and contributors, CC 
 const PIC_PX = 384, PIC_T = 60; // PNG size for print; default transparency in %
 const picURL = c => PIC_CDN + c + '.svg';
 const picOK = c => typeof c === 'string' && /^[0-9a-f]{2,6}(-[0-9a-f]{2,6}){0,7}$/.test(c);
+const picSet = v => picOK(v?.e) || v?.e === 'none';
+const picClean = v => !picSet(v) ? undefined : v.e === 'none' ? { e: 'none' } : { e: v.e, t: Math.min(90, Math.max(0, Number.isFinite(+v.t) ? +v.t : PIC_T)) };
 function dayPic(k) {
-  const m = S.prefs.dayPics || {}, own = m[k], yr = m['*' + k.slice(4)], p = picOK(own?.e) ? own : picOK(yr?.e) ? yr : null;
-  return p ? { e: p.e, t: Math.min(90, Math.max(0, p.t ?? PIC_T)), yearly: p !== own } : null;
+  const m = S.prefs.dayPics || {}, own = m[k], yr = m['*' + k.slice(4)], p = picSet(own) ? own : picSet(yr) ? yr : null;
+  return p ? { ...picClean(p), yearly: p !== own } : null;
 }
-const shownPic = k => S.prefs.picsOn === false ? null : dayPic(k);
+function evPic(e) {
+  const own = picClean(e?.pic); if (own) return own.e === 'none' ? null : own;
+  const t = picClean(typeOf(e)?.pic); return t && t.e !== 'none' ? t : null;
+}
+function boxPic(k, events = []) {
+  if (S.prefs.picsOn === false) return null;
+  const d = dayPic(k); if (d) return d.e === 'none' ? null : d;
+  const order = events.filter(e => !e.dayIdx).sort((a, b) => POSITIONS.indexOf(posOf(a)) - POSITIONS.indexOf(posOf(b)));
+  for (const e of order) { const p = evPic(e); if (p) return { ...p, from: e }; }
+  return null;
+}
+// a picture's name for people: its first search word in the library, or the emoji itself
+const picName = c => { for (const [, list] of PIC_LIBRARY) { const hit = list.find(([x]) => x === c); if (hit) return hit[1].split(' ').slice(0, 2).join(' '); }
+  try { return String.fromCodePoint(...c.split('-').map(h => parseInt(h, 16))); } catch { return 'picture'; } };
 const picAlpha = p => 1 - (p.t ?? PIC_T) / 100;
 const picPNGs = new Map(), picWaits = new Map();
 function loadPic(code, gray = false) {
@@ -1209,6 +1238,7 @@ const FIELDS = [
   { key: 'pos', perDate: true, read: readPos, reset: 'type', col: 'Position', colRe: /^(text )?(position|placement)$/, ics: 'X-YEARPLANNER-POSITION',
     word: /^(top|middle|center|centre|bottom)$/i, show: e => ownPos(e) ? POS_NAMES[ownPos(e)] : '', wordOf: v => v.toLowerCase(),
     form: 'fPos', formValue: e => ownPos(e), help: 'Position is Top, Middle or Bottom of the day box; leave it blank to use the position of the event type' },
+  { key: 'pic', read: v => picClean(v) },
   { key: 'yearly', read: v => typeof v === 'string' && YEARLY[v] ? v : undefined },
   { key: 'since', read: v => Number.isInteger(v) && v >= 1800 && v <= new Date().getFullYear() ? v : undefined },
 ];
@@ -1403,7 +1433,7 @@ function renderYear() {
       const more = p => box.more?.group === p ? `<span class="more">+${box.more.count} more</span>` : '';
       const shown = POSITIONS.map(p => { const html = box.groups[p].map(chip).join('') + more(p); return !html ? '' : p === 'top' ? html : `<span class="${p === 'middle' ? 'cpm' : 'cpb'}">${html}</span>`; }).join('');
       const label = `${WEEKDAYS[wd]}, ${MONTHS[m]} ${d}${h ? ', ' + h.name : ''}${list.length ? `, ${list.length} event${list.length > 1 ? 's' : ''}` : ''}${conf ? `, ${conf} on a holiday` : ''}`;
-      const pic = shownPic(k); if (pic) picsHere = true;
+      const pic = boxPic(k, list); if (pic) picsHere = true;
       const picImg = pic ? `<img class="dpic" src="${picURL(pic.e)}" alt="" loading="lazy" style="opacity:${picAlpha(pic).toFixed(2)}">` : '';
       cells += `<button class="${cls.join(' ')}" data-date="${k}" aria-label="${esc(label)}"${bg}>${picImg}<span class="n">${d}</span>${shown}${h ? `<span class="hname">${esc(h.name)}</span>` : ''}</button>`;
     }
@@ -1442,7 +1472,7 @@ function renderDay() {
   $('#dWeekday').textContent = weekdayLabel(d, S.prefs.weekNums, S.prefs.weekStart);
   $('#dDate').textContent = `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
   $('#dHol').hidden = !h; if (h) $('#dHol').textContent = h.name;
-  { const pic = shownPic(k), th = $('#dPicThumb'); th.hidden = !pic; if (pic) { th.src = picURL(pic.e); th.style.opacity = Math.max(.35, picAlpha(pic)); }
+  { const pic = boxPic(k, eventsOn(k)), th = $('#dPicThumb'); th.hidden = !pic; if (pic) { th.src = picURL(pic.e); th.style.opacity = Math.max(.35, picAlpha(pic)); }
     $('#dPicLbl').textContent = dayPic(k) ? 'Change picture' : 'Add picture'; }
   const list = eventsOn(k), all = list.filter(e => e.allDay), timed = list.filter(e => !e.allDay);
   const conf = list.filter(conflictOf).length;
@@ -1483,6 +1513,7 @@ function fillForm(e) {
   $('#fStart').value = (e ? e.wall.start : '') || '09:00'; $('#fEnd').value = (e ? e.wall.end : '') || '10:00';
   $('#fLast').min = e ? e.wall.date : S.day; $('#fLast').value = e ? e.wall.last : S.day;
   fillLookForm(e);
+  S.formPic = picClean(e ? S.events[e.id]?.pic : undefined); updateFormPic();
   $('#fLoc').value = e ? locOf(e) : ''; $('#fNotes').value = e ? notesOf(e) : '';
   renderTypeSelect(e ? (typeOf(e)?.id || '') : (S.lastType && S.prefs.types.some(t => t.id === S.lastType) ? S.lastType : S.prefs.types[0]?.id || ''));
   if (!$('#fTz').options.length) $('#fTz').innerHTML = tzOptions();
@@ -2134,49 +2165,106 @@ async function dropFromAccount(id) {
   catch (err) { console.warn(err); }
 }
 
-/* ---------- the Day picture drawer ---------- */
-let dpDay = null; // the date the drawer is choosing a picture for
-function openDayPicker(k) { dpDay = k; $('#dpYearly').checked = !!dayPic(k)?.yearly; $('#dpSearch').value = ''; $('#dpEmoji').value = ''; $('#dpMsg').textContent = ''; renderDayPicker(); open('dayPicD'); }
+/* ---------- the picture drawer ----------
+   Chooses a picture for a day ({ kind: 'day', k }), for an event type's default ({ kind: 'type', id }), or for the event
+   being edited in the form ({ kind: 'event' }, kept in S.formPic until the event is saved). */
+let dpFor = null;
+// the target's own picture: { e, t } (e may be 'none'), or null when it has none of its own
+function pickerPic() {
+  if (!dpFor) return null;
+  if (dpFor.kind === 'day') return dayPic(dpFor.k);
+  if (dpFor.kind === 'type') return picClean(S.prefs.types.find(t => t.id === dpFor.id)?.pic) || null;
+  return picClean(S.formPic) || null;
+}
+function openPicker(target) {
+  dpFor = target;
+  $('#dpYearly').checked = target.kind === 'day' && !!dayPic(target.k)?.yearly;
+  $('#dpSearch').value = ''; $('#dpEmoji').value = ''; $('#dpMsg').textContent = '';
+  renderDayPicker(); open('dayPicD');
+}
+const openDayPicker = k => openPicker({ kind: 'day', k });
 function renderDayPicker() {
-  const k = dpDay, d = parse(k), pic = dayPic(k);
-  $('#dpH').textContent = `Picture for ${DOW[d.getDay()]}, ${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}, ${d.getFullYear()}`;
-  $('#dpIntro').textContent = S.prefs.picsOn === false
-    ? 'Day pictures are turned off in Settings › Calendar, so this one won’t show until you turn them back on.'
-    : 'Pick a picture for this day’s box. It sits behind the day’s text, over any calendar background.';
-  $('#dpN').textContent = d.getDate(); $('#dpEv').textContent = eventsOn(k)[0]?.title || '';
-  $('#dpImg').hidden = !pic; if (pic) { $('#dpImg').src = picURL(pic.e); $('#dpImg').style.opacity = picAlpha(pic); }
-  const t = pic ? pic.t : (S.prefs.picT ?? PIC_T);
+  const f = dpFor, own = pickerPic(), real = own && own.e !== 'none' ? own : null, off = S.prefs.picsOn === false;
+  const offNote = off ? ' Day pictures are turned off in Settings › Calendar, so none show until you turn them back on.' : '';
+  let preview = real, n = '', ev = '';
+  $('#dpYearly').closest('label').hidden = f.kind !== 'day';
+  $('#dpDone').hidden = f.kind === 'day';
+  if (f.kind === 'day') {
+    const d = parse(f.k), list = eventsOn(f.k), shown = S.prefs.picsOn === false ? null : boxPic(f.k, list), from = !own && shown?.from;
+    preview = shown; n = d.getDate(); ev = list[0]?.title || '';
+    $('#dpH').textContent = `Picture for ${DOW[d.getDay()]}, ${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}, ${d.getFullYear()}`;
+    $('#dpIntro').textContent = (from ? `This day shows the picture of “${from.title}”${!picClean(S.events[from.id]?.pic) ? ' (the default for its type)' : ''}. Pick another to use on this day only, or choose No picture on this day.`
+      : own?.e === 'none' ? 'This day is set to show no picture, even when an event on it has one.'
+      : 'Pick a picture for this day’s box. It sits behind the day’s text, over any calendar background.') + offNote;
+    $('#dpEvery').textContent = `${MONTHS[d.getMonth()]} ${d.getDate()}`;
+    if (real) $('#dpYearly').checked = own.yearly; // with no picture yet, the box keeps what was ticked for the next one
+    $('#dpRemove').hidden = !own; $('#dpRemove').textContent = own?.e === 'none' ? 'Show pictures again' : 'Remove picture';
+    $('#dpNone').hidden = own?.e === 'none' || !(shown || own); $('#dpNone').textContent = 'No picture on this day';
+  } else if (f.kind === 'type') {
+    const t = S.prefs.types.find(x => x.id === f.id);
+    $('#dpH').textContent = `Default picture for ${t ? t.name : 'this type'}`;
+    $('#dpIntro').textContent = `Every ${t ? t.name : ''} event shows this picture on its day box, unless the event or the day has its own.` + offNote;
+    $('#dpRemove').hidden = !real; $('#dpRemove').textContent = 'No default picture';
+    $('#dpNone').hidden = true;
+  } else {
+    const t = typeOf({ type: $('#fType').value }), tp = t && picClean(t.pic);
+    $('#dpH').textContent = `Picture for “${$('#fTitle').value.trim() || 'this event'}”`;
+    $('#dpIntro').textContent = (own?.e === 'none' ? 'This event shows no picture.' : own ? 'This event has its own picture.' : tp && tp.e !== 'none' ? `This event uses its type’s picture (${t.name}). Pick another to give it its own.` : 'Pick a picture for this event’s day box.')
+      + ' It’s saved when you save the event.' + offNote;
+    if (!own && tp && tp.e !== 'none') preview = tp;
+    $('#dpRemove').hidden = !own; $('#dpRemove').textContent = tp && tp.e !== 'none' ? 'Use its type’s picture' : 'Remove picture';
+    $('#dpNone').hidden = own?.e === 'none'; $('#dpNone').textContent = 'No picture for this event';
+  }
+  $('#dpN').textContent = n; $('#dpEv').textContent = ev;
+  $('#dpImg').hidden = !preview; if (preview) { $('#dpImg').src = picURL(preview.e); $('#dpImg').style.opacity = picAlpha(preview); }
+  const t = real ? real.t : (S.prefs.picT ?? PIC_T);
   $('#dpT').value = t; $('#dpTVal').textContent = t + '%';
-  if (pic) $('#dpYearly').checked = pic.yearly; // with no picture yet, the box keeps what was ticked for the next one
-  $('#dpEvery').textContent = `${MONTHS[d.getMonth()]} ${d.getDate()}`;
-  $('#dpRemove').hidden = !pic;
   renderPicGrid();
 }
 function renderPicGrid() {
-  const q = $('#dpSearch').value.trim().toLowerCase(), cur = dayPic(dpDay)?.e;
+  const q = $('#dpSearch').value.trim().toLowerCase(), cur = pickerPic()?.e;
   const groups = PIC_LIBRARY.map(([g, list]) => [g, list.filter(([, w]) => !q || w.includes(q) || g.toLowerCase().includes(q))]).filter(([, l]) => l.length);
   $('#dpGrid').innerHTML = groups.length ? groups.map(([g, l]) => `<div><h4>${esc(g)}</h4><div class="dpcat">${l.map(([c, w]) =>
     `<button type="button" data-pic="${c}" aria-pressed="${c === cur}" title="${esc(w)}" aria-label="${esc(w.split(' ').slice(0, 2).join(' '))}"><img src="${picURL(c)}" alt="" loading="lazy"></button>`).join('')}</div></div>`).join('')
     : `<p class="note" style="margin:0">No pictures match “${esc(q)}”. Try another word, or type or paste an emoji below.</p>`;
 }
-// put a picture on the drawer's date (code), change its transparency or yearly setting (code undefined), or remove it (null)
+// set the target's picture (code), change its transparency or yearly setting (undefined), remove its own (null) or set none ('none')
 function setDayPic(code) {
-  const k = dpDay, yk = '*' + k.slice(4), m = { ...(S.prefs.dayPics || {}) }, cur = dayPic(k), t = +$('#dpT').value, yearly = $('#dpYearly').checked;
-  if (code === null) { if (cur?.yearly) delete m[yk]; else delete m[k]; }
-  else {
-    const e = code || cur?.e; if (!e) { setPref({ picT: t }); renderDayPicker(); return; }
-    if (cur?.yearly && !yearly) delete m[yk];     // was every year: now only this date
-    if (yearly) { delete m[k]; m[yk] = { e, t }; } else m[k] = { e, t };
+  const f = dpFor, t = +$('#dpT').value, own = pickerPic();
+  if (f.kind === 'day') {
+    const k = f.k, yk = '*' + k.slice(4), m = { ...(S.prefs.dayPics || {}) }, yearly = $('#dpYearly').checked;
+    if (code === null) { if (own?.yearly) delete m[yk]; else delete m[k]; }
+    else if (code === 'none') { delete m[k]; m[k] = { e: 'none' }; }
+    else {
+      const e = code || (own?.e !== 'none' && own?.e); if (!e) { setPref({ picT: t }); renderDayPicker(); return; }
+      if (own?.yearly && !yearly) delete m[yk];     // was every year: now only this date
+      if (yearly) { delete m[k]; m[yk] = { e, t }; } else m[k] = { e, t };
+    }
+    setPref({ dayPics: m, picT: t });
+  } else {
+    const next = code === null ? undefined : code === 'none' ? { e: 'none' } : (code || (own?.e !== 'none' && own?.e)) ? { e: code || own.e, t } : own || undefined;
+    if (f.kind === 'type') updateType(f.id, { pic: next }); else { S.formPic = next; updateFormPic(); }
+    setPref({ picT: t });
   }
-  setPref({ dayPics: m, picT: t });
   renderDayPicker();
 }
+// the event form's picture row
+function updateFormPic() {
+  const own = picClean(S.formPic), t = typeOf({ type: $('#fType').value }), tp = t && picClean(t.pic), useT = !own && tp && tp.e !== 'none';
+  const shown = own?.e === 'none' ? null : own || (useT ? tp : null);
+  $('#fPicThumb').hidden = !shown; if (shown) $('#fPicThumb').src = picURL(shown.e);
+  $('#fPicTxt').textContent = own?.e === 'none' ? 'No picture' : own ? `Its own: ${picName(own.e)}` : useT ? `Same as its type (${picName(tp.e)})` : 'None (its type has no picture)';
+  $('#fPicBtn').textContent = shown || own ? 'Change' : 'Choose';
+}
+$('#fPicBtn').onclick = () => openPicker({ kind: 'event' });
 $('#openDayPic').onclick = () => openDayPicker(S.day);
 $('#dpGrid').addEventListener('click', e => { const b = e.target.closest('[data-pic]'); if (b) { $('#dpMsg').textContent = ''; setDayPic(b.dataset.pic); } });
 $('#dpSearch').addEventListener('input', renderPicGrid);
 $('#dpT').addEventListener('input', () => { $('#dpTVal').textContent = $('#dpT').value + '%'; setDayPic(undefined); });
 $('#dpYearly').onchange = () => setDayPic(undefined);
-$('#dpRemove').onclick = () => { setDayPic(null); $('#dpMsg').className = 'msg'; $('#dpMsg').textContent = 'Picture removed.'; };
+$('#dpRemove').onclick = () => { setDayPic(null); $('#dpMsg').className = 'msg'; $('#dpMsg').textContent = dpFor.kind === 'event' && pickerPic() == null ? 'Back to its type’s picture.' : 'Picture removed.'; };
+$('#dpNone').onclick = () => { setDayPic('none'); $('#dpMsg').className = 'msg'; $('#dpMsg').textContent = dpFor.kind === 'day' ? 'This day now shows no picture.' : 'This event now shows no picture.'; };
+$('#dpDone').onclick = () => { $('#dayPicD').hidden = true; };
 $('#dpEmojiGo').onclick = () => {
   const code = emojiCode($('#dpEmoji').value), msg = $('#dpMsg'); msg.className = 'msg';
   if (!code) { msg.className = 'msg err'; msg.textContent = 'Type or paste an emoji, such as 🎂 or 🎈.'; return; }
@@ -2286,6 +2374,7 @@ function renderTypesEditor() {
       <select data-f="size" aria-label="Text size for ${esc(t.name)}" title="Text size for events of this type that don’t have their own">${[2, 1, 3].map(n => `<option value="${n}" ${typeSize(t) === n ? 'selected' : ''}>${n === 2 ? 'Normal text' : SIZE_NAMES[n] + ' text'}</option>`).join('')}</select>
       <select data-f="pos" aria-label="Position in the day box for ${esc(t.name)}" title="Where events of this type sit in the day box, unless they have their own">${POSITIONS.map(v => `<option value="${v}" ${typePos(t) === v ? 'selected' : ''}>${POS_NAMES[v]} of the box</option>`).join('')}</select>
       <label class="sh"><input type="checkbox" data-f="shade" ${t.shade ? 'checked' : ''}> Shade</label>
+      <button type="button" class="btn ghost tpic" data-pic-type title="Default picture for the day boxes of ${esc(t.name)} events">${picClean(t.pic)?.e && t.pic.e !== 'none' ? `<img src="${picURL(t.pic.e)}" alt="">Picture` : '+ Picture'}</button>
     </div></div>`).join('');
 }
 function renderTypeSelect(val) {
@@ -2294,6 +2383,7 @@ function renderTypeSelect(val) {
   sel.value = S.prefs.types.some(t => t.id === val) ? val : '';
   const t = S.prefs.types.find(x => x.id === sel.value);
   $('#fTypeDot').style.background = t ? t.color : 'var(--line)';
+  if ($('#fPicTxt')) updateFormPic();
   $('#fSize').options[0].textContent = `Same as its type (${SIZE_NAMES[typeSize(t)]})`;
   $('#fPos').options[0].textContent = `Same as its type (${POS_NAMES[typePos(t)]})`;
 }
@@ -2571,7 +2661,7 @@ function buildPDF(o, view) {
     if (BG && bands.length) doc.setGState(new doc.GState({ opacity: .72 })); // shading lets the background show through
     bands.forEach((b, j) => { F(b); doc.rect(cx + cw * j / bands.length, cy, cw / bands.length + (j < bands.length - 1 ? .2 : 0), ch, 'F'); });
     if (BG && bands.length) doc.setGState(new doc.GState({ opacity: 1 }));
-    const pic = shownPic(k);
+    const pic = boxPic(k, list);
     if (pic) {
       const src = picPNG(pic.e, o.gray), sz = Math.min(cw * .76, ch * .72), px = cx + (cw - sz) / 2, py = cy + ch * .18 + (ch * .72 - sz) / 2;
       if (src) { doc.setGState(new doc.GState({ opacity: picAlpha(pic) })); doc.addImage(src, 'PNG', px, py, sz, sz, 'pic' + pic.e + (o.gray ? 'g' : ''), 'FAST'); doc.setGState(new doc.GState({ opacity: 1 })); }
@@ -3010,6 +3100,7 @@ $('#evForm').addEventListener('submit', async e => {
   const fields = { allDay, days: days > 1 ? days : undefined, start: allDay ? '' : start, end: allDay ? '' : end,
     ...cleanFields({ title, location: $('#fLoc').value.trim(), notes: $('#fNotes').value.trim(), type: $('#fType').value,
       color: S.prefs.types.find(t => t.id === $('#fType').value)?.color || base?.color || '#5a6878' }), ...readLookForm() };
+  const formPic = picClean(S.formPic);
   if (fields.type) S.lastType = fields.type;
   let ev, note;
   if (base && o?.recurring && radioVal('fScope') === 'one') {
@@ -3019,6 +3110,11 @@ $('#evForm').addEventListener('submit', async e => {
     if (days !== spanOf(base)) ex.days = days; else delete ex.days;
     ev = { ...base, exceptions: { ...(base.exceptions || {}), [o.occKey]: ex } };
     note = 'Saved for this date only.';
+    // a picture belongs to the whole event: it changes every date, whichever is chosen
+    if (JSON.stringify(formPic ?? null) !== JSON.stringify(picClean(base.pic) ?? null)) {
+      if (formPic) ev.pic = formPic; else delete ev.pic;
+      note += ' The picture applies to every date of this event.';
+    }
   } else {
     const repeat = readRepeat();
     ev = { ...(base || {}), id: base ? base.id : 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), date: base ? base.date : S.day, ...fields,
@@ -3026,6 +3122,7 @@ $('#evForm').addEventListener('submit', async e => {
     if (!repeat) { delete ev.exceptions; delete ev.holidayRule; }
     if (!fields.days) delete ev.days;
     for (const f of OCC_FIELDS) if (ev[f] === undefined) delete ev[f]; // back to the usual look
+    if (formPic) ev.pic = formPic; else delete ev.pic; // no picture of its own: its type's
     note = base ? (base.repeat ? 'Saved for the whole series.' : 'Changes saved.') : 'Event added.';
     if (repeat) note += ' ' + repeatText(repeat, ev.date, ev.holidayRule);
   }
@@ -3145,6 +3242,7 @@ $('#sTypes').addEventListener('change', e => {
   if (e.target.dataset.f === 'pos') { const v = e.target.value; updateType(row.dataset.id, { pos: v === 'middle' || v === 'bottom' ? v : undefined }); }
 });
 $('#sTypes').addEventListener('click', e => {
+  const pb = e.target.closest('[data-pic-type]'); if (pb) { openPicker({ kind: 'type', id: pb.closest('.trow').dataset.id }); return; }
   const b = e.target.closest('[data-del]'); if (!b) return;
   const id = b.closest('.trow').dataset.id, used = Object.values(S.events).filter(ev => typeOf(ev)?.id === id).length;
   if (!b.classList.contains('armed')) { b.classList.add('armed'); b.setAttribute('aria-label', used ? `Delete type used by ${used} event${used > 1 ? 's' : ''}? Click again` : 'Click again to delete'); b.title = b.getAttribute('aria-label'); return; }
@@ -3412,7 +3510,7 @@ $('#xGo').onclick = async () => {
   btn.disabled = true; msg.className = 'msg'; msg.textContent = 'Building PDF…';
   await new Promise(r => setTimeout(r, 30));
   try {
-    const codes = []; if (S.prefs.picsOn !== false) { const [a, b] = pRange(); for (let k = a; k <= b; k = addDays(k, 1)) { const pic = dayPic(k); if (pic) codes.push(pic.e); } }
+    const codes = []; if (S.prefs.picsOn !== false) { const [a, b] = pRange(), ev = byDate(); for (let k = a; k <= b; k = addDays(k, 1)) { const pic = boxPic(k, ev[k] || []); if (pic) codes.push(pic.e); } }
     if (codes.length) { msg.textContent = 'Getting the day pictures…'; const got = await loadPics(codes, o.gray); if (got.some(x => !x)) msg.textContent = 'Some day pictures couldn’t be loaded, so they’re left out. Check your connection.'; }
     const doc = buildPDF(o), blob = doc.output('blob');
     const kind = radioVal('xp'), sizeName = o.size === 'custom' ? `${o.cw}x${o.ch}${o.cu}` : o.size;
@@ -4229,7 +4327,7 @@ $('#olExport').addEventListener('change', updateOutlookExport);
 $('#olExpGo').onclick = runOutlookExport;
 
 window.addEventListener('hashchange', route);
-window.__planner = { S, Store, Cal, dayPic, emojiCode, openCalendar, createCalendar, deleteCalendar, bgLook, washed, dayBox, pRange, pLabel, pYearOf, pHolidays, buildPDF, render, planPages, readExport, writeExport, updateExportUI, holidays, expandAll, eventsOn, yearConflicts, buildICS: (l, h) => buildICS(l, h), parseICS };
+window.__planner = { S, Store, Cal, dayPic, boxPic, evPic, emojiCode, openCalendar, createCalendar, deleteCalendar, bgLook, washed, dayBox, pRange, pLabel, pYearOf, pHolidays, buildPDF, render, planPages, readExport, writeExport, updateExportUI, holidays, expandAll, eventsOn, yearConflicts, buildICS: (l, h) => buildICS(l, h), parseICS };
 initStore().then(() => { syncSettingsUI(); applyPrefs(); });
 updateCalUI(); syncSettingsUI(); applyPrefs(); route();
 })();

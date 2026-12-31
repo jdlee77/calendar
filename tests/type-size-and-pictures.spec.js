@@ -163,3 +163,69 @@ test('one setting moves every event of a type in its day box, except those with 
   expect(await page.evaluate(() => window.__planner.S.prefs.types.find(t => t.id === 'birthday').pos)).toBeUndefined();
   expect(errors).toEqual([]);
 });
+
+test('a type can have a default picture; an event or a day can have its own, or none', async ({ page }) => {
+  const errors = await open(page);
+  await page.evaluate(() => {
+    const P = window.__planner;
+    P.S.prefs.types = [...P.S.prefs.types.filter(t => t.id !== 'birthday'), { id: 'birthday', name: 'Birthday', color: '#2f74c0', shade: false }];
+    // yearly series, as the birthday import makes them
+    const ev = (id, title, date) => { P.S.events[id] = { id, title, date, allDay: true, start: '', end: '', tz: 'UTC', type: 'birthday', color: '#2f74c0', repeat: { freq: 'yearly', interval: 1, endType: 'never' } }; };
+    ev('b1', 'Sam birthday', '2020-01-12'); ev('b2', 'Mom birthday', '2020-01-20'); ev('b3', 'Kai birthday', '2020-01-27'); ev('b4', 'Ana birthday', '2020-02-03');
+    P.render();
+  });
+  const pic = k => page.locator(`[data-date="${k}"] img.dpic`);
+  // the type's default, from Settings
+  await page.click('#openSettings');
+  await page.click('#sTypes .trow[data-id=birthday] [data-pic-type]');
+  await expect(page.locator('#dpH')).toHaveText('Default picture for Birthday');
+  await page.click('#dpGrid [data-pic="1f382"]');
+  await page.click('#dpDone');
+  await page.keyboard.press('Escape');
+  for (const k of ['2027-01-12', '2027-01-20', '2027-01-27', '2027-02-03']) await expect(pic(k)).toHaveAttribute('src', /1f382\.svg$/);
+  // Mom gets her own picture, Kai none, both from the event form (a picture belongs to every date of the event)
+  await page.click('[data-date="2027-01-20"]');
+  await page.click('.ev[data-id="b2"]');
+  await expect(page.locator('#fPicTxt')).toHaveText('Same as its type (birthday cake)');
+  await page.click('#fPicBtn');
+  await page.click('#dpGrid [data-pic="1f388"]');
+  await page.click('#dpDone');
+  await expect(page.locator('#fPicTxt')).toHaveText('Its own: balloon party');
+  await page.click('#saveBtn');
+  await expect(page.locator('#formMsg')).toContainText('The picture applies to every date');
+  await page.click('#nextD'); for (let i = 0; i < 6; i++) await page.click('#nextD'); // to Jan 27
+  await page.click('.ev[data-id="b3"]');
+  await page.click('#fPicBtn');
+  await page.click('#dpNone');
+  await page.click('#dpDone');
+  await expect(page.locator('#fPicTxt')).toHaveText('No picture');
+  await page.click('#saveBtn');
+  await page.click('#backYear');
+  await expect(pic('2027-01-12')).toHaveAttribute('src', /1f382\.svg$/);
+  await expect(pic('2027-01-20')).toHaveAttribute('src', /1f388\.svg$/);
+  await expect(pic('2027-01-27')).toHaveCount(0);
+  expect(await page.evaluate(() => { const P = window.__planner; return [P.S.events.b2.pic, P.S.events.b3.pic]; })).toEqual([{ e: '1f388', t: 60 }, { e: 'none' }]);
+  // a day's own picture wins over the type's, and a day can show none; removing it goes back to the default
+  await page.click('[data-date="2027-02-03"]');
+  await page.click('#openDayPic');
+  await expect(page.locator('#dpIntro')).toContainText('“Ana birthday” (the default for its type)');
+  await page.click('#dpGrid [data-pic="2b50"]');
+  await page.keyboard.press('Escape');
+  await page.click('#backYear');
+  await expect(pic('2027-02-03')).toHaveAttribute('src', /2b50\.svg$/);
+  await page.click('[data-date="2027-02-03"]');
+  await page.click('#openDayPic');
+  await page.click('#dpNone');
+  await page.keyboard.press('Escape');
+  await page.click('#backYear');
+  await expect(pic('2027-02-03')).toHaveCount(0);
+  await page.click('[data-date="2027-02-03"]');
+  await page.click('#openDayPic');
+  await page.click('#dpRemove'); // "Show pictures again"
+  await page.keyboard.press('Escape');
+  await page.click('#backYear');
+  await expect(pic('2027-02-03')).toHaveAttribute('src', /1f382\.svg$/);
+  // the default carries on into later years, with the yearly series
+  expect(await page.evaluate(() => window.__planner.boxPic('2031-01-12', [window.__planner.S.events.b1])?.e)).toBe('1f382');
+  expect(errors).toEqual([]);
+});
