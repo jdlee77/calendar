@@ -101,3 +101,39 @@ test('print greys weekend dates only when weekends are shaded, as the screen doe
   expect(screenGrey).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('over a background, shaded day boxes are see-through in print at the same strength as on screen', async ({ page }) => {
+  const errors = await open(page);
+  const fills = await page.evaluate(() => {
+    const P = window.__planner, S = P.S;
+    S.prefs.types = [...S.prefs.types.filter(t => t.id !== 'fam'), { id: 'fam', name: 'Family', color: '#1f9e89', shade: true }];
+    S.prefs.typeShade = true; S.prefs.typeStr = 30; S.prefs.holStr = 40;
+    S.events.a = { id: 'a', title: 'Birthday', date: '2027-05-03', allDay: true, start: '', end: '', tz: 'UTC', type: 'fam', color: '#1f9e89' };
+    const run = bg => {
+      S.prefs.bg = bg ? { kind: 'color', color: '#e8862a', fade: 35, credit: null } : { kind: 'none', color: '#dbe7f3', fade: 70, credit: null };
+      P.render();
+      // record each filled rectangle with the fill color and opacity it was drawn with
+      const proto = P.CanvasDoc.prototype, rect = proto.rect, gs = proto.setGState, out = [];
+      let alpha = 1;
+      proto.setGState = function (g) { alpha = g.opacity ?? 1; return gs.call(this, g); };
+      proto.rect = function (x, y, w, h, st) { if (String(st).includes('F')) out.push({ fill: this.fill, alpha }); return rect.call(this, x, y, w, h, st); };
+      try { P.buildPDF({ ...P.readExport(), year: true, months: false, days: 'none', size: 'tabloid', orient: 'landscape', typeShade: true, bg: true }, { canvas: document.createElement('canvas'), scale: .1, page: 0, dx: 0, dy: 0 }); }
+      finally { proto.rect = rect; proto.setGState = gs; }
+      return out;
+    };
+    return { withBg: run(true), without: run(false) };
+  });
+  const teal = f => /31,\s*158,\s*137|#1f9e89/i.test(f.fill);
+  // with a background: the type's own color at 30%, never the old near-solid 72%
+  // (the small solid square beside the title is teal too; the box's shading is the see-through one)
+  const typeFill = fills.withBg.filter(teal);
+  expect(typeFill.filter(f => Math.abs(f.alpha - .3) < 1e-6).length).toBe(1);
+  expect(typeFill.filter(f => f.alpha !== 1 && Math.abs(f.alpha - .3) >= 1e-6)).toEqual([]);
+  expect(fills.withBg.some(f => Math.abs(f.alpha - .72) < 1e-6)).toBe(false);
+  // holidays at the holiday strength (40%), observed ones at half that
+  expect(fills.withBg.some(f => Math.abs(f.alpha - .4) < 1e-6)).toBe(true);
+  // without a background nothing changes: solid pale shades
+  expect(fills.without.filter(teal).length).toBe(1); // only the square beside the title
+  expect(fills.without.every(f => f.alpha === 1)).toBe(true);
+  expect(errors).toEqual([]);
+});
