@@ -9,6 +9,7 @@ No sign-up and no server. Everything you add stays in your own browser.
 ## What it does
 
 - **Year at a glance.** All 12 months, with a box for every day. Event titles appear in the boxes. Use the arrows or the year menu to go to any year.
+- **Several calendars.** Keep separate calendars, such as a personal one, a team one and a school one. Each has its own events and its own settings (holidays, event types, colors, background). Click the calendar name next to the year to open another calendar, or to make, rename or delete one. A new calendar can start with the open calendar's settings, with the default settings, or as a full copy including its events. Everything you print, import, export, back up or undo is for the calendar that's open.
 - **School and fiscal years.** Choose which month the year starts in (Settings › Calendar › Year starts in). Pick September and the planner runs Sep 2026–Aug 2027, labelled 2026–27, across the year view, holiday warnings, PDFs and Outlook import and export.
 - **Day view.** Click any day for an hour-by-hour schedule. Click the year in the top left to get back to the year at a glance. Add, edit, and delete events with a title, start and end times or all day, a type, and notes.
 - **Drag to make a trip.** In the year view, drag across days with a mouse or pen (or click one day, then Shift+click another) to start a new all-day event that spans them. You only add the title.
@@ -47,7 +48,7 @@ No sign-up and no server. Everything you add stays in your own browser.
 
 Events and settings are saved in your browser's local storage on the device you use. They aren't uploaded anywhere. Two features reach out only when you use them. Searching for a background picture sends your search words to Wikimedia Commons and downloads the picture you choose; an uploaded picture never leaves your browser (it isn't included in backups, so choose it again on another device). The other is the Command Center map, which is off until you turn it on: then it sends each event's location (only the place name) to OpenStreetMap's search service once to find it on the map, and loads the map pictures and the Leaflet map library from the internet. Clearing your browser's site data erases them.
 
-To back up your calendar or move it to another browser or device, use **Import & export → Back up & restore → Download backup**. This saves one `.json` file with everything: events, repeat rules, each series' holiday rules (keep, skip or move), one-off moves, your holiday list and its rules, event types with their colors and shading, all settings, and your PDF export choices. To bring it back, open **Back up & restore** on the other device, choose the file, check the preview, then either **Replace** what's there or **Merge** (adds events you don't already have and skips the rest). Keep backups somewhere outside the browser, such as cloud storage.
+To back up your calendar or move it to another browser or device, use **Import & export → Back up & restore → Download backup**. A backup holds the calendar that's open; if you keep several calendars, back up each one (the file name includes the calendar's name). To restore a backup as a separate calendar, make a new calendar first, then restore into it. This saves one `.json` file with everything: events, repeat rules, each series' holiday rules (keep, skip or move), one-off moves, your holiday list and its rules, event types with their colors and shading, all settings, and your PDF export choices. To bring it back, open **Back up & restore** on the other device, choose the file, check the preview, then either **Replace** what's there or **Merge** (adds events you don't already have and skips the rest). Keep backups somewhere outside the browser, such as cloud storage.
 
 **Export to Outlook** is for getting events into Outlook, not for backups: Outlook can't hold holiday rules, moves, event type colors or settings, so those are lost.
 
@@ -76,7 +77,7 @@ npx playwright install chromium
 npm test
 ```
 
-They also run on every pull request. A new descriptive field goes in one place in `index.html`, the `FIELDS` table in the "Event record" section, plus its control in the event form. Every change to events goes through the "Event store" section, which saves to this browser and, inside Claude, to your account.
+They also run on every pull request. A new descriptive field goes in one place in `index.html`, the `FIELDS` table in the "Event record" section, plus its control in the event form. Every change to events goes through the "Event store" section, which saves to this browser and, inside Claude, to your account. The "Calendars" section owns the list of calendars and which one is open; anything new that the planner keeps in the browser for one calendar should use `calKey()` so each calendar gets its own copy.
 
 ## Publish your own copy on GitHub Pages
 
