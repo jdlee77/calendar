@@ -43,6 +43,22 @@ button{cursor:pointer}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
 .brand{display:flex;align-items:baseline;gap:10px;margin-right:auto}
 .brand h1{font-family:var(--f-display);font-weight:800;font-size:34px;letter-spacing:-.5px;margin:0;line-height:1}
+.calpick{display:inline-flex;align-items:center;gap:6px;align-self:center;max-width:min(260px,60vw);border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:999px;padding:4px 10px 4px 9px;font-size:13px;font-weight:700}
+.calpick:hover{border-color:var(--accent)}
+.calpick svg{width:15px;height:15px;flex:none;color:var(--accent)}
+.calpick span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.callist{display:flex;flex-direction:column;border:1px solid var(--line-soft);border-radius:8px;overflow:hidden}
+.calrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center;padding:6px 8px;border-top:1px solid var(--line-soft)}
+.callist>:first-child{border-top:0}
+.calrow.cur{background:color-mix(in srgb,var(--accent) 8%,var(--paper))}
+.calopen{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:0;border:0;background:none;padding:4px 2px;text-align:left;color:var(--ink);border-radius:6px}
+.calopen b{font-size:14px;overflow-wrap:anywhere}
+.calopen small{font-size:12px;color:var(--muted)}
+.calrow.cur .calopen b::before{content:"✓ ";color:var(--accent)}
+.calrow .btn{padding:5px 8px;font-size:12px}
+.calrow .btn.armed{color:var(--danger);border-color:var(--danger)}
+.calrow input[type=text]{padding:6px 8px}
+#calMsg:empty{display:none}
 .brand .home{color:inherit;text-decoration:none;border-radius:6px}.brand .home:hover{color:var(--accent);text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:4px}.brand .home:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .brand .sub{font-size:11px;letter-spacing:2.5px;text-transform:uppercase;color:var(--muted)}
 .yearnav{display:flex;align-items:center;gap:2px}
@@ -343,7 +359,8 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
 
 <div class="wrap">
   <div class="bar">
-    <div class="brand"><h1><a id="yTitle" class="home" href="#year-2027" title="Back to the year at a glance">2027</a></h1><span class="sub" id="viewSub">Year at a Glance</span></div>
+    <div class="brand"><h1><a id="yTitle" class="home" href="#year-2027" title="Back to the year at a glance">2027</a></h1><span class="sub" id="viewSub">Year at a Glance</span>
+      <button class="calpick" id="openCalendars" type="button" aria-haspopup="dialog" title="Choose, add or manage calendars"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.8v2.6M10.5 1.8v2.6"/></svg><span id="calName">My calendar</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button></div>
     <span class="status" id="status"><i></i><span>Loading…</span></span>
     <div class="yearnav" id="yearNav">
       <button class="btn ghost icon" id="prevY" aria-label="Previous year"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 3 5 8l5 5"/></svg></button>
@@ -459,6 +476,24 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
   </main>
 </div>
 
+<div class="scrim" id="calendars" hidden>
+  <aside class="drawer wide" role="dialog" aria-labelledby="calH">
+    <header><h2 id="calH">Calendars</h2><button class="btn ghost icon close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></header>
+    <p class="note" style="margin:0">Each calendar has its own events and its own settings: holidays, event types and look. Pick the one to work on.</p>
+    <div class="callist" id="calList"></div>
+    <p class="msg" id="calMsg" role="status"></p>
+    <hr>
+    <h3>New calendar</h3>
+    <form id="calNew" class="olsec" autocomplete="off">
+      <label class="field"><span>Name</span><input type="text" id="calNewName" maxlength="60" required placeholder="e.g. Team calendar"></label>
+      <div class="field"><span class="lbl">Start with</span>
+        <label class="check"><input type="radio" name="calFrom" value="settings" checked> <span>The settings of “<span class="calCur"></span>”, and no events</span></label>
+        <label class="check"><input type="radio" name="calFrom" value="blank"> <span>Default settings, and no events</span></label>
+        <label class="check"><input type="radio" name="calFrom" value="copy"> <span>A copy of “<span class="calCur"></span>”, events included</span></label></div>
+      <button class="btn primary" type="submit" style="align-self:flex-start">Create and open</button>
+    </form>
+  </aside>
+</div>
 <div class="scrim" id="settings" hidden>
   <aside class="drawer wide" role="dialog" aria-labelledby="setH">
     <header><h2 id="setH">Settings</h2><button class="btn ghost icon close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></header>
@@ -844,9 +879,47 @@ function ruleInPY(r, y = S.year) {
   }
   return null;
 }
-const LS_KEY = 'yearplanner.v1';
-function lsRead() { try { return JSON.parse(localStorage.getItem(LS_KEY) || 'null'); } catch { return null; } }
-function lsWrite() { try { localStorage.setItem(LS_KEY, JSON.stringify({ events: S.events, prefs: S.prefs })); } catch {} }
+/* ---------- Calendars ----------
+   Separate calendars, each with its own events and settings. One is open at a time; everything else in the planner
+   works on the open one through S.events and S.prefs, and through calKey() for what it keeps in this browser.
+     Cal.list, Cal.active, Cal.current, Cal.name(id)    the calendars (in order) and the open one
+     Cal.add(name) → id, Cal.rename(id, name), Cal.drop(id), Cal.setActive(id), Cal.merge(list)
+   The first calendar has the id 'main' and keeps the planner's original storage names, so a calendar made before
+   there were several is that calendar. Which one is open is remembered per browser. */
+const CALS_KEY = 'yearplanner.calendars';
+const Cal = (() => {
+  const read = () => { try { return JSON.parse(localStorage.getItem(CALS_KEY) || 'null'); } catch { return null; } };
+  let idx = read();
+  if (!idx?.list?.length) idx = { active: 'main', list: [{ id: 'main', name: 'My calendar' }] };
+  if (!idx.list.some(c => c.id === idx.active)) idx.active = idx.list[0].id;
+  let onChange = null;
+  const save = () => { try { localStorage.setItem(CALS_KEY, JSON.stringify(idx)); } catch {} onChange?.(idx.list); };
+  const clean = n => String(n || '').trim().replace(/\s+/g, ' ').slice(0, 60) || 'Untitled calendar';
+  return {
+    get list() { return idx.list.map(c => ({ ...c })); },
+    get active() { return idx.active; },
+    get current() { return idx.list.find(c => c.id === idx.active); },
+    name: id => idx.list.find(c => c.id === id)?.name || '',
+    add(name) { const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); idx.list.push({ id, name: clean(name) }); save(); return id; },
+    rename(id, name) { const c = idx.list.find(x => x.id === id); if (c) { c.name = clean(name); save(); } },
+    drop(id) { if (idx.list.length < 2) return; idx.list = idx.list.filter(c => c.id !== id); if (idx.active === id) idx.active = idx.list[0].id; save(); },
+    setActive(id) { if (idx.list.some(c => c.id === id)) { idx.active = id; save(); } },
+    // the account's list: add calendars made on another device, take their latest names
+    merge(list) {
+      if (!Array.isArray(list)) return;
+      let changed = false;
+      for (const r of list) { if (!r?.id) continue; const c = idx.list.find(x => x.id === r.id); if (!c) { idx.list.push({ id: r.id, name: clean(r.name) }); changed = true; } else if (r.name && c.name !== clean(r.name)) { c.name = clean(r.name); changed = true; } }
+      if (changed) { try { localStorage.setItem(CALS_KEY, JSON.stringify(idx)); } catch {} }
+      return changed;
+    },
+    onChange(fn) { onChange = fn; },
+  };
+})();
+// a browser storage name for the open calendar (or another one); the first calendar keeps the original names
+const calKey = (base, id = Cal.active) => id === 'main' ? base : `${base}.${id}`;
+const LS_BASE = 'yearplanner.v1';
+function lsRead(id = Cal.active) { try { return JSON.parse(localStorage.getItem(calKey(LS_BASE, id)) || 'null'); } catch { return null; } }
+function lsWrite() { try { localStorage.setItem(calKey(LS_BASE), JSON.stringify({ events: S.events, prefs: S.prefs })); } catch {} }
 
 /* ---------- holidays ---------- */
 function nthWd(y, m, wd, n) {
@@ -1587,7 +1660,9 @@ addEventListener('scroll', hideTip, { passive: true });
 
 /* ---------- calendar background ---------- */
 const BG_KEY = 'yearplanner.bgimg'; // the picture itself stays in this browser (too big to sync with settings)
-let bgImg = null; try { bgImg = JSON.parse(localStorage.getItem(BG_KEY) || 'null'); } catch {}
+let bgImg = null;
+const loadBgImg = () => { bgImg = null; try { bgImg = JSON.parse(localStorage.getItem(calKey(BG_KEY)) || 'null'); } catch {} };
+loadBgImg();
 const bgSet = () => { const b = S.prefs.bg || {}; return b.kind === 'color' || (b.kind === 'image' && !!bgImg?.src); };
 const imgEls = new Map();
 // an <img> for a data URL, shared, so the preview can draw it straight away once loaded
@@ -1646,7 +1721,7 @@ async function storeBgImage(blob, credit) {
     c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
     const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0, c.width, c.height);
     const img = { src: c.toDataURL('image/jpeg', q), w: c.width, h: c.height, at: Date.now().toString(36) };
-    try { localStorage.setItem(BG_KEY, JSON.stringify(img)); bgImg = img; setPref({ bg: { ...S.prefs.bg, kind: 'image', credit } }); return; }
+    try { localStorage.setItem(calKey(BG_KEY), JSON.stringify(img)); bgImg = img; setPref({ bg: { ...S.prefs.bg, kind: 'image', credit } }); return; }
     catch { /* browser storage full: try smaller */ }
   }
   throw new Error('storage');
@@ -1817,15 +1892,15 @@ const Store = (() => {
       if (opts.types?.length) setPref({ types: [...S.prefs.types, ...opts.types] });
       for (const e of events) S.events[e.id] = e;
       lsWrite(); render();
-      keep(UNDO_KEYS[source], { ids: events.map(e => e.id), name: opts.name || '', at: Date.now() });
-      if (source === 'restore') keep(BEFORE_RESTORE_KEY, null);
+      keep(calKey(UNDO_KEYS[source]), { ids: events.map(e => e.id), name: opts.name || '', at: Date.now() });
+      if (source === 'restore') keep(calKey(BEFORE_RESTORE_KEY), null);
       return finish({ count: events.length, ...(await toAccount(events, 'set', opts.report)) }, opts);
     },
     async replaceAll(events, opts = {}) {
       let undoable;
       if (opts.settings) {
-        undoable = keep(BEFORE_RESTORE_KEY, { events: S.events, settings: opts.settings }) && keep(UNDO_KEYS.restore, { replace: true, count: Object.keys(S.events).length, name: opts.name || '', at: Date.now() });
-        if (!undoable) { keep(BEFORE_RESTORE_KEY, null); keep(UNDO_KEYS.restore, null); }
+        undoable = keep(calKey(BEFORE_RESTORE_KEY), { events: S.events, settings: opts.settings }) && keep(calKey(UNDO_KEYS.restore), { replace: true, count: Object.keys(S.events).length, name: opts.name || '', at: Date.now() });
+        if (!undoable) { keep(calKey(BEFORE_RESTORE_KEY), null); keep(calKey(UNDO_KEYS.restore), null); }
       }
       const dels = Object.keys(S.events).filter(id => !events[id]), sets = Object.values(events);
       S.events = { ...events }; lsWrite(); render();
@@ -1833,7 +1908,7 @@ const Store = (() => {
       return finish({ count: sets.length, undoable, failed: r1.failed + r2.failed, quota: r1.quota || r2.quota }, opts);
     },
     lastBatch(source) {
-      const rec = read(UNDO_KEYS[source]); if (!rec) return null;
+      const rec = read(calKey(UNDO_KEYS[source])); if (!rec) return null;
       if (rec.replace) return { replace: true, count: rec.count, name: rec.name };
       // older records name a batch tag instead of listing ids
       const ids = rec.ids ? rec.ids.filter(id => S.events[id]) : Object.values(S.events).filter(e => e.batch === rec.batch).map(e => e.id);
@@ -1841,9 +1916,9 @@ const Store = (() => {
     },
     async undo(source, opts = {}) {
       const last = S_.lastBatch(source); if (!last) return null;
-      keep(UNDO_KEYS[source], null);
+      keep(calKey(UNDO_KEYS[source]), null);
       if (last.replace) {
-        const before = read(BEFORE_RESTORE_KEY); keep(BEFORE_RESTORE_KEY, null);
+        const before = read(calKey(BEFORE_RESTORE_KEY)); keep(calKey(BEFORE_RESTORE_KEY), null);
         if (!before) return null;
         opts.restoreSettings?.(before.settings);
         return S_.replaceAll(before.events, { report: opts.report, done: opts.done });
@@ -1855,9 +1930,13 @@ const Store = (() => {
   return S_;
 })();
 let prefTimer;
-function persistPrefs() { lsWrite(); clearTimeout(prefTimer); prefTimer = setTimeout(() => { if (coll) coll.doc('prefs').set({ ...S.prefs, kind: 'prefs' }).catch(flashErr); }, 500); }
+function persistPrefs() { lsWrite(); clearTimeout(prefTimer); prefTimer = setTimeout(() => { prefTimer = null; if (coll) coll.doc('prefs').set({ ...S.prefs, kind: 'prefs' }).catch(flashErr); }, 500); }
 function flashErr(err) { setStatus(false, 'Couldn’t save to your account; saved in this browser'); console.warn(err); }
 
+let acct = null; // { db, uid, unsub } when the planner runs inside Claude
+// the first calendar keeps the account's original collection; others get their own beside it
+const calCollection = id => acct.db.collection(id === 'main' ? 'data/users/' + acct.uid : `data/users/${acct.uid}/cal/${id}`);
+const saveCalIndex = list => { if (acct) acct.db.collection('data/users/' + acct.uid).doc('calendars').set({ kind: 'calendars', list }).catch(flashErr); };
 async function initStore() {
   const cached = lsRead();
   if (cached) { S.prefs = normalizePrefs(cached.prefs || {}); Store.load(cached.events || {}); }
@@ -1867,27 +1946,118 @@ async function initStore() {
   try {
     const [db, user] = await Promise.all([cl.use('db'), cl.use('user')]);
     if (!db || !user) return;
-    const id = await user.id();
-    const c = db.collection('data/users/' + id);
-    let first = true;
-    const timer = setTimeout(() => { if (first) setStatus(false, 'Saved in this browser (account not reachable)'); }, 10000);
-    c.onSnapshot(snap => {
-      clearTimeout(timer);
-      const ev = {}; let prefs = null;
-      snap.docs.forEach(d => { const v = d.data(); if (!v) return; if (d.id === 'prefs') prefs = v; else if (v.kind === 'event') { const { kind, ...rest } = v; ev[d.id] = rest; } });
-      if (first) {
-        first = false; coll = c; Store.useSync(claudeSync(c));
-        // carry over anything made in this browser before syncing
-        for (const [k, e] of Object.entries(S.events)) if (!ev[k]) { ev[k] = e; claudeSync(c).set(e).catch(() => {}); }
-        if (!prefs && cached?.prefs) c.doc('prefs').set({ ...S.prefs, kind: 'prefs' }).catch(() => {});
-      }
-      Store.load(ev);
-      if (prefs) { const { kind, ...p } = prefs; S.prefs = normalizePrefs(p); syncSettingsUI(); }
-      lsWrite(); setStatus(true, 'Saved to your account');
-      for (const k in holCache) delete holCache[k];
-      scheduleRender();
-    }, err => { clearTimeout(timer); coll = null; Store.useSync(null); setStatus(false, 'Saved in this browser (account not reachable)'); console.warn(err); });
+    acct = { db, uid: await user.id(), unsub: null };
+    try {
+      const snap = await db.collection('data/users/' + acct.uid).doc('calendars').get();
+      if (snap.exists) { if (Cal.merge(snap.data()?.list)) updateCalUI(); }
+      if (!snap.exists || Cal.list.length !== (snap.data()?.list || []).length) saveCalIndex(Cal.list);
+    } catch (err) { console.warn(err); }
+    Cal.onChange(saveCalIndex);
+    connectAccount(Cal.active);
   } catch (err) { console.warn(err); }
+}
+// follow the open calendar's part of the account; called again whenever another calendar is opened
+function connectAccount(id) {
+  if (!acct) return;
+  if (typeof acct.unsub === 'function') try { acct.unsub(); } catch {}
+  acct.unsub = null; coll = null; Store.useSync(null);
+  const c = calCollection(id), cached = lsRead(id);
+  let first = true;
+  const timer = setTimeout(() => { if (first && Cal.active === id) setStatus(false, 'Saved in this browser (account not reachable)'); }, 10000);
+  acct.unsub = c.onSnapshot(snap => {
+    clearTimeout(timer);
+    if (Cal.active !== id) return; // another calendar was opened meanwhile
+    const ev = {}; let prefs = null;
+    snap.docs.forEach(d => { const v = d.data(); if (!v) return; if (d.id === 'prefs') prefs = v; else if (v.kind === 'event') { const { kind, ...rest } = v; ev[d.id] = rest; } });
+    if (first) {
+      first = false; coll = c; Store.useSync(claudeSync(c));
+      // carry over anything made in this browser before syncing
+      for (const [k, e] of Object.entries(S.events)) if (!ev[k]) { ev[k] = e; claudeSync(c).set(e).catch(() => {}); }
+      if (!prefs && cached?.prefs) c.doc('prefs').set({ ...S.prefs, kind: 'prefs' }).catch(() => {});
+    }
+    Store.load(ev);
+    if (prefs) { const { kind, ...p } = prefs; S.prefs = normalizePrefs(p); syncSettingsUI(); }
+    lsWrite(); setStatus(true, 'Saved to your account');
+    for (const k in holCache) delete holCache[k];
+    scheduleRender();
+  }, err => { clearTimeout(timer); if (Cal.active !== id) return; coll = null; Store.useSync(null); setStatus(false, 'Saved in this browser (account not reachable)'); console.warn(err); });
+}
+// delete a calendar's events and settings from the account (the calendar list itself stays)
+async function dropFromAccount(id) {
+  if (!acct) return;
+  try { const snap = await calCollection(id).get(); await Promise.all(snap.docs.filter(d => d.id !== 'calendars').map(d => calCollection(id).doc(d.id).delete().catch(() => {}))); }
+  catch (err) { console.warn(err); }
+}
+
+/* ---------- calendar switching and the Calendars drawer ---------- */
+const BASE_TITLE = document.title;
+function updateCalUI() {
+  const cur = Cal.current;
+  $('#calName').textContent = cur.name;
+  $$('.calCur').forEach(el => el.textContent = cur.name);
+  document.title = Cal.list.length > 1 ? `${cur.name} · ${BASE_TITLE}` : BASE_TITLE;
+}
+// save any settings change still waiting to reach the account, before another calendar is opened
+function flushPrefs() { if (prefTimer) { clearTimeout(prefTimer); prefTimer = null; if (coll) coll.doc('prefs').set({ ...S.prefs, kind: 'prefs' }).catch(flashErr); } }
+function openCalendar(id) {
+  if (!Cal.list.some(c => c.id === id)) return;
+  if (id !== Cal.active) { flushPrefs(); lsWrite(); }
+  Cal.setActive(id);
+  const data = lsRead(id) || {};
+  S.prefs = normalizePrefs(data.prefs || {});
+  Store.load(data.events || {});
+  loadBgImg();
+  for (const k in holCache) delete holCache[k];
+  S.editId = null; S.editOcc = null; S.editObj = null;
+  connectAccount(id);
+  updateCalUI(); syncSettingsUI();
+  if (S.day) fillForm(null);
+  render();
+}
+// copy a calendar's background picture to a new calendar; false when the browser has no room
+function copyBgImg(from, to) {
+  const v = localStorage.getItem(calKey(BG_KEY, from)); if (!v) return true;
+  try { localStorage.setItem(calKey(BG_KEY, to), v); return true; } catch { return false; }
+}
+function createCalendar(name, from) {
+  const src = Cal.active, prefs = from === 'blank' ? normalizePrefs({}) : JSON.parse(JSON.stringify(S.prefs));
+  const events = from === 'copy' ? JSON.parse(JSON.stringify(S.events)) : {};
+  const id = Cal.add(name);
+  if (from !== 'blank' && prefs.bg?.kind === 'image' && !copyBgImg(src, id)) prefs.bg = { ...prefs.bg, kind: 'none', credit: null };
+  try { localStorage.setItem(calKey(LS_BASE, id), JSON.stringify({ events, prefs })); }
+  catch { Cal.drop(id); return null; }
+  openCalendar(id);
+  // send a copied calendar's events to the account; a new calendar starts empty there
+  if (acct) { const c = calCollection(id); for (const e of Object.values(events)) claudeSync(c).set(e).catch(() => {}); c.doc('prefs').set({ ...prefs, kind: 'prefs' }).catch(flashErr); }
+  return id;
+}
+function deleteCalendar(id) {
+  if (Cal.list.length < 2) return;
+  const wasOpen = id === Cal.active;
+  for (const k of [LS_BASE, BG_KEY, BEFORE_RESTORE_KEY, ...Object.values(UNDO_KEYS)]) try { localStorage.removeItem(calKey(k, id)); } catch {}
+  dropFromAccount(id);
+  Cal.drop(id);
+  if (wasOpen) openCalendar(Cal.active); else updateCalUI();
+}
+let calEdit = null; // the calendar being renamed in the drawer
+function renderCalendars() {
+  const n = Cal.list.length;
+  $('#calList').innerHTML = Cal.list.map(c => {
+    const data = c.id === Cal.active ? { events: S.events } : lsRead(c.id), count = data ? Object.keys(data.events || {}).length : null;
+    const info = `${count == null ? 'Not opened in this browser yet' : plural(count, 'event')}${c.id === Cal.active ? ' · open now' : ''}`;
+    const main = calEdit === c.id
+      ? `<input type="text" data-rename-input value="${esc(c.name)}" maxlength="60" aria-label="New name for ${esc(c.name)}">`
+      : `<button type="button" class="calopen" data-open><b>${esc(c.name)}</b><small>${esc(info)}</small></button>`;
+    return `<div class="calrow ${c.id === Cal.active ? 'cur' : ''}" data-id="${esc(c.id)}">${main}
+      <button type="button" class="btn ghost" data-rename>${calEdit === c.id ? 'Save' : 'Rename'}</button>
+      <button type="button" class="btn ghost icon" data-del aria-label="Delete ${esc(c.name)}" ${n < 2 ? 'disabled title="You can’t delete your only calendar"' : ''}>${XICON}</button></div>`;
+  }).join('');
+  if (calEdit) { const i = $('#calList [data-rename-input]'); i?.focus(); i?.select(); }
+}
+function saveRename(row) {
+  const i = row.querySelector('[data-rename-input]'); if (!i) return;
+  Cal.rename(row.dataset.id, i.value); calEdit = null; updateCalUI(); renderCalendars();
+  $('#calMsg').className = 'msg'; $('#calMsg').textContent = `Renamed to “${Cal.name(row.dataset.id)}”.`;
 }
 
 /* ---------- settings UI ---------- */
@@ -2648,6 +2818,35 @@ $('#evForm').addEventListener('submit', async e => {
 // drawers
 const open = id => { $('#' + id).hidden = false; $('#' + id + ' .close').focus(); };
 $('#openSettings').onclick = () => { syncSettingsUI(); open('settings'); };
+$('#openCalendars').onclick = () => { calEdit = null; $('#calMsg').textContent = ''; renderCalendars(); open('calendars'); };
+$('#calList').addEventListener('click', e => {
+  const row = e.target.closest('.calrow'); if (!row) return;
+  const id = row.dataset.id, msg = $('#calMsg');
+  msg.className = 'msg';
+  if (e.target.closest('[data-open]')) { $('#calendars').hidden = true; if (id !== Cal.active) { openCalendar(id); go(yearHash(S.year)); } return; }
+  if (e.target.closest('[data-rename]')) { if (calEdit === id) saveRename(row); else { calEdit = id; renderCalendars(); } return; }
+  const del = e.target.closest('[data-del]');
+  if (del && !del.disabled) {
+    const data = id === Cal.active ? { events: S.events } : lsRead(id), count = Object.keys(data?.events || {}).length;
+    if (!del.classList.contains('armed')) { del.classList.add('armed'); del.title = del.ariaLabel = `Click again to delete “${Cal.name(id)}”${count ? ` and its ${plural(count, 'event')}` : ''}`; msg.textContent = del.title + '.'; return; }
+    const name = Cal.name(id); deleteCalendar(id); calEdit = null; renderCalendars();
+    msg.textContent = `Deleted “${name}”.${id === Cal.active ? '' : ` “${Cal.current.name}” is open.`}`;
+  }
+});
+$('#calList').addEventListener('keydown', e => {
+  const row = e.target.closest('.calrow'); if (!row || !e.target.matches('[data-rename-input]')) return;
+  if (e.key === 'Enter') { e.preventDefault(); saveRename(row); }
+  if (e.key === 'Escape') { e.stopPropagation(); calEdit = null; renderCalendars(); }
+});
+$('#calNew').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = $('#calNewName').value.trim(), from = radioVal('calFrom') || 'settings', msg = $('#calMsg');
+  if (!name) { $('#calNewName').focus(); return; }
+  const id = createCalendar(name, from);
+  if (!id) { msg.className = 'msg err'; msg.textContent = 'This browser has no room for another calendar. Delete a calendar or a background picture, then try again.'; return; }
+  $('#calNewName').value = ''; setRadio('calFrom', 'settings');
+  $('#calendars').hidden = true; go(yearHash(S.year));
+});
 $('#yearAlert').addEventListener('click', e => { if (e.target.closest('#reviewConflicts')) { renderConflicts(); open('conflicts'); } });
 $('#cfList').addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'), item = e.target.closest('.cfitem'); if (!b || !item) return;
@@ -2886,7 +3085,7 @@ $('#xGo').onclick = async () => {
   try {
     const doc = buildPDF(o), blob = doc.output('blob');
     const kind = radioVal('xp'), sizeName = o.size === 'custom' ? `${o.cw}x${o.ch}${o.cu}` : o.size;
-    const name = `calendar-${pLabel(S.year, '-')}-${kind === 'custom' ? 'custom' : kind}-${sizeName}-${o.orient}.pdf`;
+    const name = `calendar-${calSlug() ? calSlug() + '-' : ''}${pLabel(S.year, '-')}-${kind === 'custom' ? 'custom' : kind}-${sizeName}-${o.orient}.pdf`;
     const pages = doc.getNumberOfPages();
     const dl = window.claude?.use ? await window.claude.use('downloads') : null;
     if (dl) {
@@ -3570,6 +3769,8 @@ async function runOutlookExport() {
 /* --- backup & restore --- */
 const BACKUP_APP = 'yearplanner', BACKUP_VERSION = 1;
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+// a short file-name part for the open calendar, when there is more than one
+const calSlug = () => Cal.list.length > 1 ? Cal.current.name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) : '';
 function backupData() {
   let pdf = null; try { pdf = JSON.parse(localStorage.getItem(XKEY) || 'null'); } catch {}
   return { app: BACKUP_APP, version: BACKUP_VERSION, savedAt: new Date().toISOString(), events: S.events, prefs: S.prefs, pdf: pdf || readExport() };
@@ -3579,11 +3780,11 @@ function describeData(events, prefs) {
   const hols = prefs.hol?.list?.length || 0, types = prefs.types?.length || 0;
   return `${plural(ev.length, 'event')}${rep ? ` (${rep} repeating)` : ''}, ${plural(types, 'event type')}, ${plural(hols, 'holiday')}${prefs.hol && !prefs.hol.show ? ' (hidden)' : ''}`;
 }
-function updateBackupSummary() { $('#bkSummary').innerHTML = `This browser has ${esc(describeData(S.events, S.prefs))}.`; }
+function updateBackupSummary() { $('#bkSummary').innerHTML = `${Cal.list.length > 1 ? `“${esc(Cal.current.name)}”` : 'This calendar'} has ${esc(describeData(S.events, S.prefs))}.`; }
 async function runBackup() {
   const msg = $('#bkMsg'), btn = $('#bkGo'), t = new Date();
   btn.disabled = true; msg.className = 'msg'; msg.textContent = '';
-  const name = `year-planner-backup-${key(t.getFullYear(), t.getMonth(), t.getDate())}`;
+  const name = `year-planner-backup-${calSlug() ? calSlug() + '-' : ''}${key(t.getFullYear(), t.getMonth(), t.getDate())}`;
   const blob = type => new Blob([JSON.stringify(backupData(), null, 1)], { type });
   try {
     try { await saveFile(name + '.json', blob('application/json')); msg.textContent = `Saved ${name}.json. Keep it somewhere safe, such as cloud storage, or email it to yourself.`; }
@@ -3697,9 +3898,9 @@ $('#olExport').addEventListener('change', updateOutlookExport);
 $('#olExpGo').onclick = runOutlookExport;
 
 window.addEventListener('hashchange', route);
-window.__planner = { S, Store, bgLook, washed, dayBox, pRange, pLabel, pYearOf, pHolidays, buildPDF, render, planPages, readExport, writeExport, updateExportUI, holidays, expandAll, eventsOn, yearConflicts, buildICS: (l, h) => buildICS(l, h), parseICS };
+window.__planner = { S, Store, Cal, openCalendar, createCalendar, deleteCalendar, bgLook, washed, dayBox, pRange, pLabel, pYearOf, pHolidays, buildPDF, render, planPages, readExport, writeExport, updateExportUI, holidays, expandAll, eventsOn, yearConflicts, buildICS: (l, h) => buildICS(l, h), parseICS };
 initStore().then(() => { syncSettingsUI(); applyPrefs(); });
-syncSettingsUI(); applyPrefs(); route();
+updateCalUI(); syncSettingsUI(); applyPrefs(); route();
 })();
 </script>
 

@@ -2,6 +2,16 @@
 
 Terms used in the code (`index.html`) and in conversations about it. When a word here is used, it means exactly this.
 
+## Calendars
+
+**Calendar**
+: One separate set of events with its own settings: holiday list, event types, colours, background and every other setting. The person can keep several (a personal one, a team one, a school one) and works on one at a time. Nothing in one calendar shows in another. Not the same as a **calendar year**, which is a span of dates.
+: The first calendar has the id `main` and keeps the planner's original browser storage names and account collection, so a planner set up before there were several calendars is that calendar, unchanged. Others store under the same names with `.<id>` added, and in the account under `cal/<id>`.
+_Avoid_: workspace, profile, project, planner (for one calendar)
+
+**Open calendar**
+: The calendar being worked on. Everything the planner shows, prints, imports, exports, backs up and undoes is about the open calendar only. Which one is open is remembered per browser; the list of calendars is saved with the account when the planner runs inside Claude.
+
 ## Years
 
 **Calendar year**
