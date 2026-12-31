@@ -79,7 +79,8 @@ button{cursor:pointer}
 .legend span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 .legend i{width:16px;height:11px;border:1px solid var(--line);display:inline-block}
 .types{display:flex;flex-direction:column;gap:6px}
-.trow{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px;align-items:center}
+.trow{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;gap:8px;align-items:center}
+.trow select{width:auto;padding:6px 6px;font-size:12px}
 .trow input[type=color]{width:38px;height:32px}
 .trow .sh{font-size:12px;display:flex;align-items:center;gap:4px;color:var(--muted)}
 .trow .btn.armed{color:var(--danger);border-color:var(--danger)}
@@ -169,6 +170,23 @@ button.cell:hover{box-shadow:inset 0 0 0 2px var(--accent);z-index:1}
 .chip{display:flex;align-items:center;gap:3px;font-size:9.5px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .chip b{width:6px;height:6px;border-radius:2px;flex:none}
 .chip span{overflow:hidden;text-overflow:ellipsis}
+/* a day picture: behind the box's text, over its shading and the calendar background */
+.cell{isolation:isolate}
+.cell .dpic{position:absolute;left:12%;top:18%;width:76%;height:72%;object-fit:contain;z-index:-1;pointer-events:none;user-select:none}
+.dhpic{width:52px;height:52px;object-fit:contain;flex:none}
+.dpprev{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:start}
+.dpbox{position:relative;width:118px;height:104px;border:1px solid var(--line);background:var(--paper);border-radius:4px;isolation:isolate;overflow:hidden}
+.dpbox .n{position:absolute;left:6px;top:5px;font-weight:700;font-size:12px}
+.dpbox img{position:absolute;left:12%;top:18%;width:76%;height:72%;object-fit:contain;z-index:-1}
+.dpbox .dpev{position:absolute;left:6px;right:6px;top:22px;font-size:10px;line-height:1.2;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.dpside{display:flex;flex-direction:column;gap:10px;min-width:0}
+.dpgrid{display:flex;flex-direction:column;gap:10px}
+.dpgrid h4{margin:0;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--muted)}
+.dpcat{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:4px}
+.dpcat button{aspect-ratio:1;border:1px solid transparent;border-radius:8px;background:var(--weekend);padding:6px;display:grid;place-items:center}
+.dpcat button:hover{border-color:var(--accent)}
+.dpcat button[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--paper))}
+.dpcat img{width:100%;height:100%;object-fit:contain}
 .chip.s1{font-size:12px;font-weight:700}
 .chip.s1 b{width:8px;height:8px}
 .chip.s3{font-size:8px;color:var(--muted)}
@@ -383,7 +401,7 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
 
   <div class="legend" id="legend" aria-label="Shading key"></div>
   <div class="alert" id="yearAlert" hidden role="status"></div>
-  <main id="yearView" class="sheet"><div class="year" id="yearGrid"></div><p class="bgcredit" id="bgCreditView" hidden></p></main>
+  <main id="yearView" class="sheet"><div class="year" id="yearGrid"></div><p class="bgcredit" id="bgCreditView" hidden></p><p class="bgcredit" id="picCreditView" hidden></p></main>
 
   <main id="commandView" class="cc" hidden>
     <div class="cchead">
@@ -409,6 +427,8 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
     <div class="dayhead">
       <button class="btn" id="backYear"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 3 5 8l5 5"/></svg>Year</button>
       <div class="dtitle"><span class="wk" id="dWeekday"></span><h2 id="dDate"></h2><span class="hbadge" id="dHol" hidden></span></div>
+      <img class="dhpic" id="dPicThumb" alt="" hidden>
+      <button class="btn" id="openDayPic" type="button" title="Put a picture on this day's box"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="11" rx="2"/><circle cx="6" cy="6.5" r="1.3"/><path d="m3 12 3.5-3.5 2.5 2.5 1.8-1.8L14 12.5"/></svg><span id="dPicLbl">Add picture</span></button>
       <button class="btn icon" id="prevD" aria-label="Previous day"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 3 5 8l5 5"/></svg></button>
       <button class="btn icon" id="nextD" aria-label="Next day"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 3 5 5-5 5"/></svg></button>
     </div>
@@ -454,8 +474,8 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
             <div class="row" style="align-items:center;flex-wrap:nowrap"><span class="typedot" id="fTypeDot"></span><select id="fType"></select></div>
             <button type="button" class="linkbtn" id="editTypes">Edit types and colors</button></div>
           <div class="field"><label class="lbl" for="fSize">Text size on the calendar</label>
-            <select id="fSize"><option value="1">1 · Largest</option><option value="2">2 · Normal</option><option value="3">3 · Smallest</option></select>
-            <span class="note">How big the title prints in the day boxes of the year and month pages, and shows on the year view.</span></div>
+            <select id="fSize"><option value="">Same as its type</option><option value="1">1 · Largest</option><option value="2">2 · Normal</option><option value="3">3 · Smallest</option></select>
+            <span class="note">How big the title prints in the day boxes of the year and month pages, and shows on the year view. Same as its type follows the text size set for the event type in Settings, so a whole group can be changed at once.</span></div>
           <div class="field"><label class="lbl" for="fPos">Position in the day box</label>
             <select id="fPos"><option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option></select>
             <span class="note">Where the title sits in its day box on the year view and printed pages.</span></div>
@@ -501,6 +521,26 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
     </form>
   </aside>
 </div>
+<div class="scrim" id="dayPicD" hidden>
+  <aside class="drawer wide" role="dialog" aria-labelledby="dpH">
+    <header><h2 id="dpH">Day picture</h2><button class="btn ghost icon close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></header>
+    <p class="note" style="margin:0" id="dpIntro"></p>
+    <div class="dpprev">
+      <div class="dpbox" id="dpBox" aria-hidden="true"><span class="n" id="dpN"></span><span class="dpev" id="dpEv"></span><img id="dpImg" alt="" hidden></div>
+      <div class="dpside">
+        <label class="field"><span>Transparency: <b id="dpTVal">60%</b></span><input type="range" id="dpT" min="0" max="90" step="5" value="60" aria-describedby="dpTNote"><span class="note" id="dpTNote">More transparent keeps the day’s text easy to read.</span></label>
+        <label class="check"><input type="checkbox" id="dpYearly"> <span>Every year on <span id="dpEvery"></span></span></label>
+        <button class="btn danger" type="button" id="dpRemove" style="align-self:flex-start" hidden>Remove picture</button>
+      </div>
+    </div>
+    <label class="field"><span>Find a picture</span><input type="search" id="dpSearch" placeholder="e.g. cake, balloon, beach, graduation" autocomplete="off"></label>
+    <div class="dpgrid" id="dpGrid"></div>
+    <div class="field"><label class="lbl" for="dpEmoji">Or type or paste any emoji</label>
+      <div class="inline"><input type="text" id="dpEmoji" maxlength="24" placeholder="🎉" style="width:7em"><button class="btn" type="button" id="dpEmojiGo">Use it</button></div></div>
+    <p class="msg" id="dpMsg" role="status"></p>
+    <p class="note" style="margin:0">Pictures come from <a href="https://github.com/jdecked/twemoji" target="_blank" rel="noopener">Twemoji</a>, an open-source picture set (graphics CC BY 4.0, by Twitter, Inc. and contributors), and load from the internet. They show behind the day’s text on the year view and on printed year and month pages, over any calendar background. Pages that use them get a small credit line.</p>
+  </aside>
+</div>
 <div class="scrim" id="settings" hidden>
   <aside class="drawer wide" role="dialog" aria-labelledby="setH">
     <header><h2 id="setH">Settings</h2><button class="btn ghost icon close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></header>
@@ -522,6 +562,7 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
     <hr>
     <h3>Calendar</h3>
     <label class="check"><input type="checkbox" id="sWeekend" checked> Shade weekends grey</label>
+    <label class="check"><input type="checkbox" id="sPics" checked> Show day pictures <span class="note" id="sPicsNote"></span></label>
     <div class="field"><label class="lbl" for="sDispTz">Show times in</label><select id="sDispTz"></select>
       <span class="note">Events keep their own time zone; times are shown converted to this one.</span></div>
     <div class="field"><span class="lbl">Week starts on</span>
@@ -555,7 +596,7 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
     <label class="field"><span>Event shade strength: <b id="sTStrVal">30%</b></span><input type="range" id="sTStr" min="8" max="70" step="1" value="30"></label>
     <div class="types" id="sTypes"></div>
     <button class="btn" type="button" id="addType" style="align-self:flex-start">Add type</button>
-    <p class="note">Rename a type or change its color here. Untick Shade for types you don't want shaded on the year view; their events still show in the day box. When a day has more than one shaded type, or a holiday as well, the box splits into side-by-side bands.</p>
+    <p class="note">Rename a type or change its color here. The text size changes every event of that type at once, except events given their own size in the event form. Untick Shade for types you don't want shaded on the year view; their events still show in the day box. When a day has more than one shaded type, or a holiday as well, the box splits into side-by-side bands.</p>
   </aside>
 </div>
 
@@ -1037,6 +1078,82 @@ function seriesDates(e, fromKey, toKey) {
   }
   return out;
 }
+/* ---------- Day pictures ----------
+   A picture on one date's day box (CONTEXT.md › Day picture), from the open-source Twemoji set, drawn over the calendar
+   background and the box's shading and under its text, on the year view and on PDF year and month pages.
+   Kept with the open calendar's settings: prefs.dayPics = { 'YYYY-MM-DD' | '*-MM-DD': { e: picture code, t: transparency } };
+   a '*' key repeats every year, and a date's own picture wins over a yearly one. prefs.picsOn === false hides them all.
+     dayPic(dateKey) → { e, t, yearly } | null     the picture on a date (ignores picsOn)
+     shownPic(dateKey)                             the same, or null while day pictures are hidden
+     picURL(code), picAlpha(pic)                   where its SVG is; how opaque to draw it (0.1–1)
+     picPNG(code, gray) → data URL | null          a PNG for the PDF and its preview; null while it loads (the preview redraws)
+     loadPics(codes, gray) → Promise               have them ready before a PDF is made
+     emojiCode(text) → code | ''                   the picture code for a typed or pasted emoji */
+const PIC_CDN = 'https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.1.0/assets/svg/';
+const PIC_CREDIT = 'Day pictures: Twemoji by Twitter, Inc. and contributors, CC BY 4.0';
+const PIC_PX = 384, PIC_T = 60; // PNG size for print; default transparency in %
+const picURL = c => PIC_CDN + c + '.svg';
+const picOK = c => typeof c === 'string' && /^[0-9a-f]{2,6}(-[0-9a-f]{2,6}){0,7}$/.test(c);
+function dayPic(k) {
+  const m = S.prefs.dayPics || {}, own = m[k], yr = m['*' + k.slice(4)], p = picOK(own?.e) ? own : picOK(yr?.e) ? yr : null;
+  return p ? { e: p.e, t: Math.min(90, Math.max(0, p.t ?? PIC_T)), yearly: p !== own } : null;
+}
+const shownPic = k => S.prefs.picsOn === false ? null : dayPic(k);
+const picAlpha = p => 1 - (p.t ?? PIC_T) / 100;
+const picPNGs = new Map(), picWaits = new Map();
+function loadPic(code, gray = false) {
+  const id = code + (gray ? 'g' : '');
+  if (picPNGs.has(id)) return Promise.resolve(picPNGs.get(id));
+  if (picWaits.has(id)) return picWaits.get(id);
+  const wait = new Promise(done => {
+    const im = new Image(); im.crossOrigin = 'anonymous';
+    im.onload = () => {
+      try { const c = document.createElement('canvas'); c.width = c.height = PIC_PX; const x = c.getContext('2d'); if (gray) x.filter = 'grayscale(1)'; x.drawImage(im, 0, 0, PIC_PX, PIC_PX); picPNGs.set(id, c.toDataURL('image/png')); }
+      catch { picWaits.delete(id); return done(null); }
+      picWaits.delete(id); queuePreview(); done(picPNGs.get(id));
+    };
+    im.onerror = () => { picWaits.delete(id); done(null); }; // tried again next time
+    im.src = picURL(code);
+  });
+  picWaits.set(id, wait);
+  return wait;
+}
+const picPNG = (code, gray = false) => { const id = code + (gray ? 'g' : ''); if (picPNGs.has(id)) return picPNGs.get(id); loadPic(code, gray); return null; };
+const loadPics = (codes, gray) => Promise.all([...new Set(codes)].map(c => loadPic(c, gray)));
+// Twemoji names its pictures by code points, leaving out the variation selector unless the emoji joins several
+function emojiCode(t) {
+  const cps = [...String(t || '').trim()].map(ch => ch.codePointAt(0));
+  if (!cps.length || cps.every(c => c < 0x2000 && c !== 0xa9 && c !== 0xae)) return '';
+  const keep = cps.includes(0x200d) ? cps : cps.filter(c => c !== 0xfe0f);
+  return keep.map(c => c.toString(16)).join('-');
+}
+// the picture library: [code, words people search for], by group
+const PIC_LIBRARY = [
+  ['Celebrations', [['1f388', 'balloon party birthday'], ['1f382', 'birthday cake'], ['1f389', 'party popper celebrate'], ['1f38a', 'confetti ball'], ['1f381', 'gift present wrapped'], ['1f973', 'party face'],
+    ['1f9c1', 'cupcake'], ['1f370', 'cake slice shortcake'], ['1f56f', 'candle'], ['1f386', 'fireworks new year'], ['1f387', 'sparkler'], ['2728', 'sparkles stars'], ['1f451', 'crown king queen'],
+    ['1f3c6', 'trophy award win'], ['1f947', 'gold medal first'], ['1f942', 'clinking glasses toast cheers'], ['1f37e', 'champagne bottle']]],
+  ['Love & family', [['2764', 'red heart love'], ['1f495', 'two hearts'], ['1f496', 'sparkling heart'], ['1f48d', 'ring wedding engagement'], ['1f492', 'wedding chapel church'], ['1f490', 'bouquet flowers'],
+    ['1f339', 'rose flower'], ['1f476', 'baby'], ['1f37c', 'baby bottle'], ['1f46a', 'family'], ['1f48c', 'love letter'], ['1f54a', 'dove peace memorial']]],
+  ['Holidays', [['1f384', 'christmas tree'], ['1f385', 'santa claus christmas'], ['2603', 'snowman winter'], ['1f383', 'jack o lantern pumpkin halloween'], ['1f47b', 'ghost halloween'], ['1f983', 'turkey thanksgiving'],
+    ['1f967', 'pie thanksgiving'], ['1f430', 'rabbit bunny easter'], ['1f95a', 'egg easter'], ['1f340', 'four leaf clover st patrick luck'], ['1f1fa-1f1f8', 'flag united states usa america july 4 independence'],
+    ['1f1e8-1f1e6', 'flag canada'], ['1f1ec-1f1e7', 'flag united kingdom uk britain'], ['1f1e6-1f1fa', 'flag australia'], ['1f54e', 'menorah hanukkah'], ['1fa94', 'diya lamp diwali'],
+    ['1f9e7', 'red envelope lunar new year'], ['1f3ee', 'red paper lantern'], ['1f319', 'crescent moon eid ramadan'], ['1f49d', 'heart ribbon valentine']]],
+  ['Seasons & weather', [['2600', 'sun sunny summer'], ['1f338', 'cherry blossom spring'], ['1f337', 'tulip spring'], ['1f33b', 'sunflower'], ['1f342', 'fallen leaf autumn fall'], ['1f341', 'maple leaf autumn fall'],
+    ['2744', 'snowflake winter snow'], ['1f308', 'rainbow'], ['2602', 'umbrella rain'], ['1f30a', 'wave ocean sea']]],
+  ['Travel & outdoors', [['2708', 'airplane flight trip'], ['1f3d6', 'beach umbrella vacation'], ['1f3dd', 'island vacation'], ['1f3d4', 'snow mountain'], ['26fa', 'tent camping'], ['1f697', 'car road trip drive'],
+    ['1f686', 'train'], ['1f6a2', 'ship cruise boat'], ['1f5fa', 'world map travel'], ['1f9f3', 'luggage suitcase packing'], ['1f3a1', 'ferris wheel fair'], ['1f3a2', 'roller coaster theme park'], ['1f97e', 'hiking boot hike']]],
+  ['School & work', [['1f393', 'graduation cap school'], ['1f4da', 'books reading library'], ['1f392', 'backpack school bag'], ['270f', 'pencil'], ['1f34e', 'apple teacher'], ['1f4bc', 'briefcase work job'],
+    ['1f4c5', 'calendar date'], ['1f4ca', 'chart report'], ['1f4a1', 'light bulb idea'], ['1f680', 'rocket launch'], ['2b50', 'star'], ['1f3af', 'target goal'], ['1f4e3', 'megaphone announcement'], ['1f514', 'bell reminder']]],
+  ['Sports & fun', [['26bd', 'soccer ball football'], ['1f3c0', 'basketball'], ['1f3c8', 'american football'], ['26be', 'baseball'], ['1f3be', 'tennis'], ['26f3', 'golf flag'], ['1f3ca', 'swimming swimmer pool'],
+    ['1f6b4', 'cycling bike bicycle'], ['1f3c3', 'running runner race'], ['1f3bf', 'ski skiing'], ['1f3a3', 'fishing'], ['1f3ae', 'video game'], ['1f3b5', 'music note song'], ['1f3b8', 'guitar music concert'],
+    ['1f3ad', 'theater performing arts show'], ['1f3a8', 'art palette paint'], ['1f3ac', 'movie film'], ['1f4f8', 'camera photo']]],
+  ['Food & drink', [['1f355', 'pizza'], ['1f354', 'burger hamburger'], ['1f32e', 'taco'], ['1f366', 'ice cream'], ['1f369', 'doughnut donut'], ['1f36a', 'cookie'], ['2615', 'coffee hot drink'],
+    ['1f37d', 'plate dinner meal'], ['1f957', 'salad'], ['1f363', 'sushi'], ['1f37b', 'beers cheers'], ['1f377', 'wine glass']]],
+  ['Health & home', [['1fa7a', 'stethoscope doctor checkup'], ['1f9b7', 'tooth dentist'], ['1f48a', 'pill medicine'], ['1f489', 'syringe vaccine shot'], ['1f3e0', 'house home'], ['1f511', 'key new home move'],
+    ['1f6e0', 'tools repair fix'], ['1f9f9', 'broom cleaning'], ['1f4e6', 'package box moving delivery'], ['1f3e5', 'hospital']]],
+  ['Animals', [['1f436', 'dog puppy pet'], ['1f431', 'cat kitten pet'], ['1f43e', 'paw prints pet'], ['1f98b', 'butterfly'], ['1f41f', 'fish'], ['1f426', 'bird']]],
+];
+
 /* ---------- Event record: the descriptive fields ----------
    What an event says and how it looks (CONTEXT.md › Descriptive fields). This module is the one place that knows them:
    their limits, how each is read from the form, a spreadsheet, an .ics file, a yearly-date line or a backup, and how
@@ -1051,12 +1168,15 @@ function seriesDates(e, fromKey, toKey) {
      lookCells(examples), lookHelp()   template columns and help text
    Adding a field: one entry in FIELDS, plus its control in the event form. Scheduling fields (dates, times, repeats,
    time zones) are not here. */
-// Text size of an event on the calendar: 1 largest, 2 normal (stored as no value), 3 smallest
+// Text size of an event on the calendar: 1 largest, 2 normal, 3 smallest. An event with no size of its own (stored as no
+// value) takes its event type's size, and a type with none is normal. One date of a series stores 0 to follow the type.
 const TEXT_SIZES = { 1: 1.35, 2: 1, 3: .75 };
-const sizeOf = e => (e.size === 1 || e.size === 3) ? e.size : 2;
+const ownSize = e => (e?.size === 1 || e?.size === 2 || e?.size === 3) ? e.size : 0;
+const typeSize = t => (t?.size === 1 || t?.size === 3) ? t.size : 2;
+const sizeOf = e => ownSize(e) || typeSize(typeOf(e));
 const sizeK = e => TEXT_SIZES[sizeOf(e)];
 // a spreadsheet cell, form value or file value as 1, 2 or 3 (anything else is normal)
-const readSize = v => { const n = parseInt(String(v ?? '').trim(), 10); return n === 1 || n === 3 ? n : undefined; };
+const readSize = v => { const n = parseInt(String(v ?? '').trim(), 10); return n >= 1 && n <= 3 ? n : undefined; };
 // Where an event's title sits in its day box: top (stored as no value), middle or bottom
 const POSITIONS = ['top', 'middle', 'bottom'];
 const posOf = e => e.pos === 'middle' || e.pos === 'bottom' ? e.pos : 'top';
@@ -1077,9 +1197,9 @@ const FIELDS = [
   { key: 'location', perDate: true, read: text(200), reset: '' },
   { key: 'type', perDate: true, read: text(80), reset: '' },
   { key: 'color', perDate: true, read: text(40) },
-  { key: 'size', perDate: true, read: readSize, reset: 2, col: 'Text Size', colRe: /^(text )?size$/, ics: 'X-YEARPLANNER-TEXT-SIZE',
-    word: /^(?:text )?size:? ?([123])$/i, show: e => sizeOf(e) !== 2 ? String(sizeOf(e)) : '', wordOf: v => 'size ' + v,
-    form: 'fSize', formValue: e => String(sizeOf(e)), help: 'Text Size is 1 (largest) to 3 (smallest)' },
+  { key: 'size', perDate: true, read: readSize, reset: 0, col: 'Text Size', colRe: /^(text )?size$/, ics: 'X-YEARPLANNER-TEXT-SIZE',
+    word: /^(?:text )?size:? ?([123])$/i, show: e => ownSize(e) ? String(ownSize(e)) : '', wordOf: v => 'size ' + v,
+    form: 'fSize', formValue: e => ownSize(e) ? String(ownSize(e)) : '', help: 'Text Size is 1 (largest) to 3 (smallest); leave it blank to use the size of the event type' },
   { key: 'pos', perDate: true, read: readPos, reset: 'top', col: 'Position', colRe: /^(text )?(position|placement)$/, ics: 'X-YEARPLANNER-POSITION',
     word: /^(top|middle|center|centre|bottom)$/i, show: e => ({ top: '', middle: 'Middle', bottom: 'Bottom' })[posOf(e)], wordOf: v => v.toLowerCase(),
     form: 'fPos', formValue: e => posOf(e), help: 'Position is Top, Middle or Bottom of the day box' },
@@ -1251,7 +1371,7 @@ function renderYear() {
   const y = S.year, hol = holidays(y), ev = byDate(), ws = S.prefs.weekStart, today = fmt(new Date());
   const wk = !!S.prefs.weekNums;
   const dowHTML = (wk ? '<span class="wkh" title="Week number">Wk</span>' : '') + Array.from({ length: 7 }, (_, i) => `<span>${DOW[(i + ws) % 7]}</span>`).join('');
-  let html = '';
+  let html = '', picsHere = false;
   for (let i = 0; i < 12; i++) {
     const { y, m } = pMonth(S.year, i);
     const days = new Date(y, m + 1, 0).getDate(), lead = (new Date(y, m, 1).getDay() - ws + 7) % 7, weeks = Math.ceil((lead + days) / 7);
@@ -1277,12 +1397,15 @@ function renderYear() {
       const more = p => box.more?.group === p ? `<span class="more">+${box.more.count} more</span>` : '';
       const shown = POSITIONS.map(p => { const html = box.groups[p].map(chip).join('') + more(p); return !html ? '' : p === 'top' ? html : `<span class="${p === 'middle' ? 'cpm' : 'cpb'}">${html}</span>`; }).join('');
       const label = `${WEEKDAYS[wd]}, ${MONTHS[m]} ${d}${h ? ', ' + h.name : ''}${list.length ? `, ${list.length} event${list.length > 1 ? 's' : ''}` : ''}${conf ? `, ${conf} on a holiday` : ''}`;
-      cells += `<button class="${cls.join(' ')}" data-date="${k}" aria-label="${esc(label)}"${bg}><span class="n">${d}</span>${shown}${h ? `<span class="hname">${esc(h.name)}</span>` : ''}</button>`;
+      const pic = shownPic(k); if (pic) picsHere = true;
+      const picImg = pic ? `<img class="dpic" src="${picURL(pic.e)}" alt="" loading="lazy" style="opacity:${picAlpha(pic).toFixed(2)}">` : '';
+      cells += `<button class="${cls.join(' ')}" data-date="${k}" aria-label="${esc(label)}"${bg}>${picImg}<span class="n">${d}</span>${shown}${h ? `<span class="hname">${esc(h.name)}</span>` : ''}</button>`;
     }
     html += `<section class="month"><h2>${MONTHS[m]}${ys() && (i === 0 || m === 0) ? ' ' + y : ''}</h2><div class="dow">${dowHTML}</div><div class="cells">${cells}</div></section>`;
   }
   $('#yearGrid').innerHTML = html;
   $('#yearGrid').classList.toggle('wk', wk);
+  $('#picCreditView').hidden = !picsHere; $('#picCreditView').textContent = picsHere ? PIC_CREDIT : '';
   setYearTitle(y);
   renderYearAlert();
 }
@@ -1313,6 +1436,8 @@ function renderDay() {
   $('#dWeekday').textContent = weekdayLabel(d, S.prefs.weekNums, S.prefs.weekStart);
   $('#dDate').textContent = `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
   $('#dHol').hidden = !h; if (h) $('#dHol').textContent = h.name;
+  { const pic = shownPic(k), th = $('#dPicThumb'); th.hidden = !pic; if (pic) { th.src = picURL(pic.e); th.style.opacity = Math.max(.35, picAlpha(pic)); }
+    $('#dPicLbl').textContent = dayPic(k) ? 'Change picture' : 'Add picture'; }
   const list = eventsOn(k), all = list.filter(e => e.allDay), timed = list.filter(e => !e.allDay);
   const conf = list.filter(conflictOf).length;
   $('#dayAlert').hidden = !conf;
@@ -2003,6 +2128,59 @@ async function dropFromAccount(id) {
   catch (err) { console.warn(err); }
 }
 
+/* ---------- the Day picture drawer ---------- */
+let dpDay = null; // the date the drawer is choosing a picture for
+function openDayPicker(k) { dpDay = k; $('#dpYearly').checked = !!dayPic(k)?.yearly; $('#dpSearch').value = ''; $('#dpEmoji').value = ''; $('#dpMsg').textContent = ''; renderDayPicker(); open('dayPicD'); }
+function renderDayPicker() {
+  const k = dpDay, d = parse(k), pic = dayPic(k);
+  $('#dpH').textContent = `Picture for ${DOW[d.getDay()]}, ${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}, ${d.getFullYear()}`;
+  $('#dpIntro').textContent = S.prefs.picsOn === false
+    ? 'Day pictures are turned off in Settings › Calendar, so this one won’t show until you turn them back on.'
+    : 'Pick a picture for this day’s box. It sits behind the day’s text, over any calendar background.';
+  $('#dpN').textContent = d.getDate(); $('#dpEv').textContent = eventsOn(k)[0]?.title || '';
+  $('#dpImg').hidden = !pic; if (pic) { $('#dpImg').src = picURL(pic.e); $('#dpImg').style.opacity = picAlpha(pic); }
+  const t = pic ? pic.t : (S.prefs.picT ?? PIC_T);
+  $('#dpT').value = t; $('#dpTVal').textContent = t + '%';
+  if (pic) $('#dpYearly').checked = pic.yearly; // with no picture yet, the box keeps what was ticked for the next one
+  $('#dpEvery').textContent = `${MONTHS[d.getMonth()]} ${d.getDate()}`;
+  $('#dpRemove').hidden = !pic;
+  renderPicGrid();
+}
+function renderPicGrid() {
+  const q = $('#dpSearch').value.trim().toLowerCase(), cur = dayPic(dpDay)?.e;
+  const groups = PIC_LIBRARY.map(([g, list]) => [g, list.filter(([, w]) => !q || w.includes(q) || g.toLowerCase().includes(q))]).filter(([, l]) => l.length);
+  $('#dpGrid').innerHTML = groups.length ? groups.map(([g, l]) => `<div><h4>${esc(g)}</h4><div class="dpcat">${l.map(([c, w]) =>
+    `<button type="button" data-pic="${c}" aria-pressed="${c === cur}" title="${esc(w)}" aria-label="${esc(w.split(' ').slice(0, 2).join(' '))}"><img src="${picURL(c)}" alt="" loading="lazy"></button>`).join('')}</div></div>`).join('')
+    : `<p class="note" style="margin:0">No pictures match “${esc(q)}”. Try another word, or type or paste an emoji below.</p>`;
+}
+// put a picture on the drawer's date (code), change its transparency or yearly setting (code undefined), or remove it (null)
+function setDayPic(code) {
+  const k = dpDay, yk = '*' + k.slice(4), m = { ...(S.prefs.dayPics || {}) }, cur = dayPic(k), t = +$('#dpT').value, yearly = $('#dpYearly').checked;
+  if (code === null) { if (cur?.yearly) delete m[yk]; else delete m[k]; }
+  else {
+    const e = code || cur?.e; if (!e) { setPref({ picT: t }); renderDayPicker(); return; }
+    if (cur?.yearly && !yearly) delete m[yk];     // was every year: now only this date
+    if (yearly) { delete m[k]; m[yk] = { e, t }; } else m[k] = { e, t };
+  }
+  setPref({ dayPics: m, picT: t });
+  renderDayPicker();
+}
+$('#openDayPic').onclick = () => openDayPicker(S.day);
+$('#dpGrid').addEventListener('click', e => { const b = e.target.closest('[data-pic]'); if (b) { $('#dpMsg').textContent = ''; setDayPic(b.dataset.pic); } });
+$('#dpSearch').addEventListener('input', renderPicGrid);
+$('#dpT').addEventListener('input', () => { $('#dpTVal').textContent = $('#dpT').value + '%'; setDayPic(undefined); });
+$('#dpYearly').onchange = () => setDayPic(undefined);
+$('#dpRemove').onclick = () => { setDayPic(null); $('#dpMsg').className = 'msg'; $('#dpMsg').textContent = 'Picture removed.'; };
+$('#dpEmojiGo').onclick = () => {
+  const code = emojiCode($('#dpEmoji').value), msg = $('#dpMsg'); msg.className = 'msg';
+  if (!code) { msg.className = 'msg err'; msg.textContent = 'Type or paste an emoji, such as 🎂 or 🎈.'; return; }
+  const im = new Image();
+  im.onload = () => { setDayPic(code); msg.textContent = 'Picture added.'; };
+  im.onerror = () => { msg.className = 'msg err'; msg.textContent = 'That emoji isn’t in the picture set, or the pictures couldn’t be reached. Try another one, or check your connection.'; };
+  im.src = picURL(code);
+};
+$('#dpEmoji').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#dpEmojiGo').click(); } });
+
 /* ---------- calendar switching and the Calendars drawer ---------- */
 const BASE_TITLE = document.title;
 function updateCalUI() {
@@ -2080,6 +2258,8 @@ function syncSettingsUI() {
   syncHolidayUI(); $('#sHolColor').value = S.prefs.holColor;
   $('#sStr').value = S.prefs.holStr; $('#sStrVal').textContent = S.prefs.holStr + '%';
   $('#sWeekend').checked = S.prefs.weekend;
+  $('#sPics').checked = S.prefs.picsOn !== false;
+  { const n = Object.keys(S.prefs.dayPics || {}).length; $('#sPicsNote').textContent = n ? `(${plural(n, 'picture')}; add them from a day’s view)` : '(add them from a day’s view)'; }
   if (!$('#sDispTz').options.length) $('#sDispTz').innerHTML = tzOptions();
   $('#sDispTz').value = displayTz();
   $$('input[name=ws]').forEach(i => i.checked = +i.value === S.prefs.weekStart);
@@ -2095,6 +2275,7 @@ function renderTypesEditor() {
   $('#sTypes').innerHTML = S.prefs.types.map(t => `<div class="trow" data-id="${esc(t.id)}">
     <input type="color" data-f="color" value="${esc(t.color)}" aria-label="Color for ${esc(t.name)}">
     <input type="text" data-f="name" value="${esc(t.name)}" maxlength="40" aria-label="Type name">
+    <select data-f="size" aria-label="Text size for ${esc(t.name)}" title="Text size for events of this type that don’t have their own">${[2, 1, 3].map(n => `<option value="${n}" ${typeSize(t) === n ? 'selected' : ''}>${n === 2 ? 'Normal text' : SIZE_NAMES[n] + ' text'}</option>`).join('')}</select>
     <label class="sh"><input type="checkbox" data-f="shade" ${t.shade ? 'checked' : ''}> Shade</label>
     <button type="button" class="btn ghost icon" data-del aria-label="Delete ${esc(t.name)}">${XICON}</button></div>`).join('');
 }
@@ -2104,7 +2285,9 @@ function renderTypeSelect(val) {
   sel.value = S.prefs.types.some(t => t.id === val) ? val : '';
   const t = S.prefs.types.find(x => x.id === sel.value);
   $('#fTypeDot').style.background = t ? t.color : 'var(--line)';
+  $('#fSize').options[0].textContent = `Same as its type (${SIZE_NAMES[typeSize(t)]})`;
 }
+const SIZE_NAMES = { 1: 'Largest', 2: 'Normal', 3: 'Smallest' };
 /* holiday editor */
 const ORD = { 1: '1st', 2: '2nd', 3: '3rd', 4: '4th', 5: '5th', '-1': 'Last' };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -2378,6 +2561,12 @@ function buildPDF(o, view) {
     if (BG && bands.length) doc.setGState(new doc.GState({ opacity: .72 })); // shading lets the background show through
     bands.forEach((b, j) => { F(b); doc.rect(cx + cw * j / bands.length, cy, cw / bands.length + (j < bands.length - 1 ? .2 : 0), ch, 'F'); });
     if (BG && bands.length) doc.setGState(new doc.GState({ opacity: 1 }));
+    const pic = shownPic(k);
+    if (pic) {
+      const src = picPNG(pic.e, o.gray), sz = Math.min(cw * .76, ch * .72), px = cx + (cw - sz) / 2, py = cy + ch * .18 + (ch * .72 - sz) / 2;
+      if (src) { doc.setGState(new doc.GState({ opacity: picAlpha(pic) })); doc.addImage(src, 'PNG', px, py, sz, sz, 'pic' + pic.e + (o.gray ? 'g' : ''), 'FAST'); doc.setGState(new doc.GState({ opacity: 1 })); }
+      picsDrawn = true;
+    }
     D(LINE); doc.rect(cx, cy, cw, ch, 'S');
     doc.setFont('helvetica', 'bold'); doc.setFontSize(c.numSz); T(hh ? HINK : box.weekend ? MUT : INK); // weekend dates are grey only when weekends are shaded, as on screen
     doc.text(String(d), cx + pd, cy + pd + c.numSz * .8);
@@ -2440,6 +2629,12 @@ function buildPDF(o, view) {
 
   // the calendar background: a color, or a picture cropped to fill the page, under a white wash
   const BG = o.bg !== false ? bgForPrint(o.gray) : null;
+  // a page that showed a day picture credits the picture set at its foot
+  let picsDrawn = false;
+  function picCredit() {
+    if (!picsDrawn) return; picsDrawn = false;
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(Math.max(5, 6 * s)); T(MUT); doc.text(PIC_CREDIT, M, h - Math.max(6, M * .35));
+  }
   function paintBg() {
     if (!BG) return;
     if (BG.kind === 'color') { F(washed(BG.rgb, BG.fade)); doc.rect(0, 0, w, h, 'F'); }
@@ -2486,6 +2681,7 @@ function buildPDF(o, view) {
       const th = titleSz * 1.2;
       monthGrid(x0, y0 + th, mw, mh - th, m, { bandH, dowSz, longDow: true, ratios: YEAR_RATIOS, times: false, showEv: o.evTitles, lw: Math.max(.4, .5 * s), fallback: monthPage[m] });
     }
+    picCredit();
   }
 
   function monthPageDraw(m) {
@@ -2506,6 +2702,7 @@ function buildPDF(o, view) {
     label('NOTES', L, ny2);
     D(LINE); doc.setLineWidth(.5 * s);
     for (let ly = ny2 + 20 * s; ly <= bottom + .5; ly += 20 * s) doc.line(L, ly, R, ly);
+    picCredit();
   }
 
   function dayPageDraw(k) {
@@ -2880,6 +3077,7 @@ $('#sHolColor').oninput = e => setPref({ holColor: e.target.value });
 $('#sPresets').onchange = e => setPref({ holColor: e.target.value });
 $('#sStr').oninput = e => setPref({ holStr: +e.target.value });
 $('#sWeekend').onchange = e => setPref({ weekend: e.target.checked });
+$('#sPics').onchange = e => setPref({ picsOn: e.target.checked });
 $('#sDispTz').onchange = e => setPref({ displayTz: e.target.value === LOCAL_TZ ? '' : e.target.value });
 $('#sTypeShade').onchange = e => setPref({ typeShade: e.target.checked });
 $('#sWeekNums').onchange = e => setPref({ weekNums: e.target.checked });
@@ -2929,7 +3127,12 @@ $('#sTypes').addEventListener('input', e => {
   if (f === 'color') updateType(row.dataset.id, { color: e.target.value });
   if (f === 'name') updateType(row.dataset.id, { name: e.target.value.trim() || 'Untitled type' });
 });
-$('#sTypes').addEventListener('change', e => { const row = e.target.closest('.trow'); if (row && e.target.dataset.f === 'shade') updateType(row.dataset.id, { shade: e.target.checked }); });
+$('#sTypes').addEventListener('change', e => {
+  const row = e.target.closest('.trow'); if (!row) return;
+  if (e.target.dataset.f === 'shade') updateType(row.dataset.id, { shade: e.target.checked });
+  // normal is stored as no value
+  if (e.target.dataset.f === 'size') { const n = +e.target.value; updateType(row.dataset.id, { size: n === 1 || n === 3 ? n : undefined }); }
+});
 $('#sTypes').addEventListener('click', e => {
   const b = e.target.closest('[data-del]'); if (!b) return;
   const id = b.closest('.trow').dataset.id, used = Object.values(S.events).filter(ev => typeOf(ev)?.id === id).length;
@@ -3198,6 +3401,8 @@ $('#xGo').onclick = async () => {
   btn.disabled = true; msg.className = 'msg'; msg.textContent = 'Building PDF…';
   await new Promise(r => setTimeout(r, 30));
   try {
+    const codes = []; if (S.prefs.picsOn !== false) { const [a, b] = pRange(); for (let k = a; k <= b; k = addDays(k, 1)) { const pic = dayPic(k); if (pic) codes.push(pic.e); } }
+    if (codes.length) { msg.textContent = 'Getting the day pictures…'; const got = await loadPics(codes, o.gray); if (got.some(x => !x)) msg.textContent = 'Some day pictures couldn’t be loaded, so they’re left out. Check your connection.'; }
     const doc = buildPDF(o), blob = doc.output('blob');
     const kind = radioVal('xp'), sizeName = o.size === 'custom' ? `${o.cw}x${o.ch}${o.cu}` : o.size;
     const name = `calendar-${calSlug() ? calSlug() + '-' : ''}${pLabel(S.year, '-')}-${kind === 'custom' ? 'custom' : kind}-${sizeName}-${o.orient}.pdf`;
@@ -4013,7 +4218,7 @@ $('#olExport').addEventListener('change', updateOutlookExport);
 $('#olExpGo').onclick = runOutlookExport;
 
 window.addEventListener('hashchange', route);
-window.__planner = { S, Store, Cal, openCalendar, createCalendar, deleteCalendar, bgLook, washed, dayBox, pRange, pLabel, pYearOf, pHolidays, buildPDF, render, planPages, readExport, writeExport, updateExportUI, holidays, expandAll, eventsOn, yearConflicts, buildICS: (l, h) => buildICS(l, h), parseICS };
+window.__planner = { S, Store, Cal, dayPic, emojiCode, openCalendar, createCalendar, deleteCalendar, bgLook, washed, dayBox, pRange, pLabel, pYearOf, pHolidays, buildPDF, render, planPages, readExport, writeExport, updateExportUI, holidays, expandAll, eventsOn, yearConflicts, buildICS: (l, h) => buildICS(l, h), parseICS };
 initStore().then(() => { syncSettingsUI(); applyPrefs(); });
 updateCalUI(); syncSettingsUI(); applyPrefs(); route();
 })();

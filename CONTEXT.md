@@ -84,7 +84,7 @@ _Avoid_: cell, square, tile
 _Avoid_: alignment, placement
 
 **Text size**
-: How big an event's title shows in day boxes: 1 largest (and bold), 2 normal, 3 smallest. Normal is stored as no value. It applies to the year view and the year and month pages of PDFs, not to day pages. Spreadsheets carry it in a Text Size column; .ics files in X-YEARPLANNER-TEXT-SIZE.
+: How big an event's title shows in day boxes: 1 largest (and bold), 2 normal, 3 smallest. An event either has its own text size or, stored as no value, follows its **event type's text size**, so a whole group (all birthdays, say) can be changed at once in Settings while single events keep their own. A type's size is normal unless set. One date of a series stores 0 to follow the type. It applies to the year view and the year and month pages of PDFs, not to day pages. Spreadsheets carry an event's own size in a Text Size column (blank follows the type); .ics files in X-YEARPLANNER-TEXT-SIZE.
 _Avoid_: priority, importance, font size
 
 ## Repeating
@@ -144,6 +144,10 @@ _Avoid_: address, venue
 : The days covered by multi-day events in a planner year, each day counted once.
 
 ## Look
+
+**Day picture**
+: A picture on one date's day box, from the open-source Twemoji set, such as a cake on a birthday. It sits over the calendar background and the box's shading and under its text, on the year view and on PDF year and month pages, with its own transparency (60% unless changed, at most 90%). It can be on one date, or on the same month and day every year; a date's own picture wins over a yearly one. Day pictures are part of the open calendar's settings, so they travel in backups and with the account. Pages that show one carry a Twemoji credit line. Settings can hide them all.
+_Avoid_: sticker, icon, decoration
 
 **Calendar background**
 : A color or picture behind the year sheet and behind PDF year and month pages, under a wash of the paper color (the fade, 70% unless changed, at most 95%) so the calendar stays readable. The screen and the PDF draw the same look; only the paper differs (dark on screen in dark mode, white on paper). A picture is stored in this browser only; a picture found on Wikimedia Commons always keeps its credit, which shows under the calendar and prints on the page.
