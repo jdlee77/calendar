@@ -79,7 +79,8 @@ button{cursor:pointer}
 .legend span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 .legend i{width:16px;height:11px;border:1px solid var(--line);display:inline-block}
 .types{display:flex;flex-direction:column;gap:6px}
-.trow{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;gap:8px;align-items:center}
+.trow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 8px;align-items:center;padding-bottom:8px;border-bottom:1px solid var(--line-soft)}
+.trow .topts{grid-column:1 / -1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding-left:46px}
 .trow select{width:auto;padding:6px 6px;font-size:12px}
 .trow input[type=color]{width:38px;height:32px}
 .trow .sh{font-size:12px;display:flex;align-items:center;gap:4px;color:var(--muted)}
@@ -477,8 +478,8 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
             <select id="fSize"><option value="">Same as its type</option><option value="1">1 · Largest</option><option value="2">2 · Normal</option><option value="3">3 · Smallest</option></select>
             <span class="note">How big the title prints in the day boxes of the year and month pages, and shows on the year view. Same as its type follows the text size set for the event type in Settings, so a whole group can be changed at once.</span></div>
           <div class="field"><label class="lbl" for="fPos">Position in the day box</label>
-            <select id="fPos"><option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option></select>
-            <span class="note">Where the title sits in its day box on the year view and printed pages.</span></div>
+            <select id="fPos"><option value="">Same as its type</option><option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option></select>
+            <span class="note">Where the title sits in its day box on the year view and printed pages. Same as its type follows the position set for the event type in Settings.</span></div>
           <label class="field"><span>Location</span><input type="text" id="fLoc" maxlength="200" placeholder="e.g. Lisbon, Portugal"></label>
           <label class="field"><span>Notes</span><textarea id="fNotes" maxlength="4000" placeholder="Details, reminders…"></textarea></label>
           <div class="subbox" id="moveBox" hidden>
@@ -596,7 +597,7 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
     <label class="field"><span>Event shade strength: <b id="sTStrVal">30%</b></span><input type="range" id="sTStr" min="8" max="70" step="1" value="30"></label>
     <div class="types" id="sTypes"></div>
     <button class="btn" type="button" id="addType" style="align-self:flex-start">Add type</button>
-    <p class="note">Rename a type or change its color here. The text size changes every event of that type at once, except events given their own size in the event form. Untick Shade for types you don't want shaded on the year view; their events still show in the day box. When a day has more than one shaded type, or a holiday as well, the box splits into side-by-side bands.</p>
+    <p class="note">Rename a type or change its color here. The text size and position change every event of that type at once, except events given their own in the event form. Untick Shade for types you don't want shaded on the year view; their events still show in the day box. When a day has more than one shaded type, or a holiday as well, the box splits into side-by-side bands.</p>
   </aside>
 </div>
 
@@ -1177,11 +1178,16 @@ const sizeOf = e => ownSize(e) || typeSize(typeOf(e));
 const sizeK = e => TEXT_SIZES[sizeOf(e)];
 // a spreadsheet cell, form value or file value as 1, 2 or 3 (anything else is normal)
 const readSize = v => { const n = parseInt(String(v ?? '').trim(), 10); return n >= 1 && n <= 3 ? n : undefined; };
-// Where an event's title sits in its day box: top (stored as no value), middle or bottom
+// Where an event's title sits in its day box: top, middle or bottom. Like text size, an event with no position of its own
+// (stored as no value) takes its event type's position, and a type with none is top. One date of a series stores 'type'
+// to follow the type.
 const POSITIONS = ['top', 'middle', 'bottom'];
-const posOf = e => e.pos === 'middle' || e.pos === 'bottom' ? e.pos : 'top';
-// a spreadsheet cell, form value or file value as 'middle' or 'bottom' (top, blank or anything else is the default)
-const readPos = v => { const t = String(v ?? '').trim().toLowerCase(); return /^(m|mid|middle|center|centre|centered|centred)$/.test(t) ? 'middle' : /^(b|bottom|bot|end|foot)$/.test(t) ? 'bottom' : undefined; };
+const POS_NAMES = { top: 'Top', middle: 'Middle', bottom: 'Bottom' };
+const ownPos = e => POSITIONS.includes(e?.pos) ? e.pos : '';
+const typePos = t => t?.pos === 'middle' || t?.pos === 'bottom' ? t.pos : 'top';
+const posOf = e => ownPos(e) || typePos(typeOf(e));
+// a spreadsheet cell, form value or file value as a position (blank or anything else is no position of its own)
+const readPos = v => { const t = String(v ?? '').trim().toLowerCase(); return /^(t|top|head|start)$/.test(t) ? 'top' : /^(m|mid|middle|center|centre|centered|centred)$/.test(t) ? 'middle' : /^(b|bottom|bot|end|foot)$/.test(t) ? 'bottom' : undefined; };
 // an event's place: its Location field, or a "Location: …" first line in its notes (older Outlook imports)
 const locOf = e => (e.location ?? splitLocation(e.notes).loc ?? '').trim();
 const notesOf = e => e.location !== undefined ? (e.notes || '') : splitLocation(e.notes).desc;
@@ -1200,9 +1206,9 @@ const FIELDS = [
   { key: 'size', perDate: true, read: readSize, reset: 0, col: 'Text Size', colRe: /^(text )?size$/, ics: 'X-YEARPLANNER-TEXT-SIZE',
     word: /^(?:text )?size:? ?([123])$/i, show: e => ownSize(e) ? String(ownSize(e)) : '', wordOf: v => 'size ' + v,
     form: 'fSize', formValue: e => ownSize(e) ? String(ownSize(e)) : '', help: 'Text Size is 1 (largest) to 3 (smallest); leave it blank to use the size of the event type' },
-  { key: 'pos', perDate: true, read: readPos, reset: 'top', col: 'Position', colRe: /^(text )?(position|placement)$/, ics: 'X-YEARPLANNER-POSITION',
-    word: /^(top|middle|center|centre|bottom)$/i, show: e => ({ top: '', middle: 'Middle', bottom: 'Bottom' })[posOf(e)], wordOf: v => v.toLowerCase(),
-    form: 'fPos', formValue: e => posOf(e), help: 'Position is Top, Middle or Bottom of the day box' },
+  { key: 'pos', perDate: true, read: readPos, reset: 'type', col: 'Position', colRe: /^(text )?(position|placement)$/, ics: 'X-YEARPLANNER-POSITION',
+    word: /^(top|middle|center|centre|bottom)$/i, show: e => ownPos(e) ? POS_NAMES[ownPos(e)] : '', wordOf: v => v.toLowerCase(),
+    form: 'fPos', formValue: e => ownPos(e), help: 'Position is Top, Middle or Bottom of the day box; leave it blank to use the position of the event type' },
   { key: 'yearly', read: v => typeof v === 'string' && YEARLY[v] ? v : undefined },
   { key: 'since', read: v => Number.isInteger(v) && v >= 1800 && v <= new Date().getFullYear() ? v : undefined },
 ];
@@ -2275,9 +2281,12 @@ function renderTypesEditor() {
   $('#sTypes').innerHTML = S.prefs.types.map(t => `<div class="trow" data-id="${esc(t.id)}">
     <input type="color" data-f="color" value="${esc(t.color)}" aria-label="Color for ${esc(t.name)}">
     <input type="text" data-f="name" value="${esc(t.name)}" maxlength="40" aria-label="Type name">
-    <select data-f="size" aria-label="Text size for ${esc(t.name)}" title="Text size for events of this type that don’t have their own">${[2, 1, 3].map(n => `<option value="${n}" ${typeSize(t) === n ? 'selected' : ''}>${n === 2 ? 'Normal text' : SIZE_NAMES[n] + ' text'}</option>`).join('')}</select>
-    <label class="sh"><input type="checkbox" data-f="shade" ${t.shade ? 'checked' : ''}> Shade</label>
-    <button type="button" class="btn ghost icon" data-del aria-label="Delete ${esc(t.name)}">${XICON}</button></div>`).join('');
+    <button type="button" class="btn ghost icon" data-del aria-label="Delete ${esc(t.name)}">${XICON}</button>
+    <div class="topts">
+      <select data-f="size" aria-label="Text size for ${esc(t.name)}" title="Text size for events of this type that don’t have their own">${[2, 1, 3].map(n => `<option value="${n}" ${typeSize(t) === n ? 'selected' : ''}>${n === 2 ? 'Normal text' : SIZE_NAMES[n] + ' text'}</option>`).join('')}</select>
+      <select data-f="pos" aria-label="Position in the day box for ${esc(t.name)}" title="Where events of this type sit in the day box, unless they have their own">${POSITIONS.map(v => `<option value="${v}" ${typePos(t) === v ? 'selected' : ''}>${POS_NAMES[v]} of the box</option>`).join('')}</select>
+      <label class="sh"><input type="checkbox" data-f="shade" ${t.shade ? 'checked' : ''}> Shade</label>
+    </div></div>`).join('');
 }
 function renderTypeSelect(val) {
   const sel = $('#fType');
@@ -2286,6 +2295,7 @@ function renderTypeSelect(val) {
   const t = S.prefs.types.find(x => x.id === sel.value);
   $('#fTypeDot').style.background = t ? t.color : 'var(--line)';
   $('#fSize').options[0].textContent = `Same as its type (${SIZE_NAMES[typeSize(t)]})`;
+  $('#fPos').options[0].textContent = `Same as its type (${POS_NAMES[typePos(t)]})`;
 }
 const SIZE_NAMES = { 1: 'Largest', 2: 'Normal', 3: 'Smallest' };
 /* holiday editor */
@@ -3132,6 +3142,7 @@ $('#sTypes').addEventListener('change', e => {
   if (e.target.dataset.f === 'shade') updateType(row.dataset.id, { shade: e.target.checked });
   // normal is stored as no value
   if (e.target.dataset.f === 'size') { const n = +e.target.value; updateType(row.dataset.id, { size: n === 1 || n === 3 ? n : undefined }); }
+  if (e.target.dataset.f === 'pos') { const v = e.target.value; updateType(row.dataset.id, { pos: v === 'middle' || v === 'bottom' ? v : undefined }); }
 });
 $('#sTypes').addEventListener('click', e => {
   const b = e.target.closest('[data-del]'); if (!b) return;

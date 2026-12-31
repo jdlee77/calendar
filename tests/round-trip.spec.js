@@ -79,9 +79,9 @@ test('the event form saves and reloads every descriptive field', async ({ page }
   await expect(page.locator('#fSize')).toHaveValue('1');
   await expect(page.locator('#fPos')).toHaveValue('bottom');
   await expect(page.locator('#fLoc')).toHaveValue('Main St');
-  // "Same as its type" and the top position are the usual look: nothing is stored
+  // "Same as its type" for both is the usual look: nothing is stored
   await page.selectOption('#fSize', '');
-  await page.selectOption('#fPos', 'top');
+  await page.selectOption('#fPos', '');
   await page.click('#saveBtn');
   expect(await looks(page)).toEqual(['2027-03-03 | Dentist | Main St | Floss first | - | - | - | -']);
   // normal chosen on purpose is kept, so it stays normal whatever size its type has
@@ -144,7 +144,7 @@ test('the Outlook-style .csv template imports as its examples say', async ({ pag
     '2027-01-12 | Team meeting | - | -',
     '2027-02-15 | Report due | 1 | bottom',
     '2027-03-03 | Conference trip | 2 | middle',
-    '2027-04-10 | Overnight flight | 3 | -',
+    '2027-04-10 | Overnight flight | 3 | top',
   ]);
   expect(errors).toEqual([]);
 });
@@ -159,7 +159,7 @@ test('the yearly-dates template imports as its examples say', async ({ page }, t
   await expect(page.locator('#bdMsg')).toContainText('Added 5 dates');
   expect(await looks(page)).toEqual([
     '1985-06-20 | Mom & Dad’s anniversary |  |  | 2 | middle | anniversary | 1985',
-    '1986-04-12 | Sam Lee’s birthday |  |  | 1 | - | birthday | 1986',
+    '1986-04-12 | Sam Lee’s birthday |  |  | 1 | top | birthday | 1986',
     '2000-03-03 | Grandma Rose’s birthday |  |  | - | - | birthday | -',
     '2015-11-02 | Remembering Grandpa Joe |  |  | 3 | bottom | memorial | 2015',
     '2019-08-01 | Moved to Portland |  |  | - | - | other | 2019',
@@ -174,7 +174,7 @@ test('typed yearly-date lines read the type, size and position in any order', as
   await page.click('#bdGo');
   await expect(page.locator('#bdMsg')).toContainText('Added 3 dates');
   expect(await looks(page)).toEqual([
-    '1980-03-03 | Cy’s birthday |  |  | - | - | birthday | 1980',
+    '1980-03-03 | Cy’s birthday |  |  | - | top | birthday | 1980',
     '1990-05-05 | Ann Lee’s birthday |  |  | 3 | bottom | birthday | 1990',
     '2000-07-07 | Bo Kim’s anniversary |  |  | - | middle | anniversary | 2000',
   ]);
@@ -235,7 +235,7 @@ test('a restore cleans the fields it knows and keeps the rest', async ({ page },
 
 test('templates explain the look columns', async ({ page }) => {
   const errors = await open(page);
-  await expect(page.locator('.lookhelp').first()).toHaveText('Text Size is 1 (largest) to 3 (smallest); leave it blank to use the size of the event type; Position is Top, Middle or Bottom of the day box. Leave them blank for the usual look.');
+  await expect(page.locator('.lookhelp').first()).toHaveText('Text Size is 1 (largest) to 3 (smallest); leave it blank to use the size of the event type; Position is Top, Middle or Bottom of the day box; leave it blank to use the position of the event type. Leave them blank for the usual look.');
   expect(await page.locator('.lookhelp').count()).toBe(2);
   expect(errors).toEqual([]);
 });
