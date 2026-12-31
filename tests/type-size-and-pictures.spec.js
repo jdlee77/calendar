@@ -229,3 +229,59 @@ test('a type can have a default picture; an event or a day can have its own, or 
   expect(await page.evaluate(() => window.__planner.boxPic('2031-01-12', [window.__planner.S.events.b1])?.e)).toBe('1f382');
   expect(errors).toEqual([]);
 });
+
+test('text color: one for a whole type, and an event can have its own', async ({ page }) => {
+  const errors = await open(page);
+  await seedBirthdays(page);
+  const chip = k => page.locator(`[data-date="${k}"] .chip`).first();
+  await page.click('#openSettings');
+  await page.locator('#sTypes .trow[data-id=birthday] input[data-f=ink]').fill('#b8326b');
+  await page.keyboard.press('Escape');
+  await expect(chip('2027-01-12')).toHaveAttribute('style', /color:\s*#b8326b/);
+  expect(await page.evaluate(() => window.__planner.S.prefs.types.find(t => t.id === 'birthday').ink)).toBe('#b8326b');
+  // one event gets its own color in the form; "Same as its type" takes it back
+  await page.click('[data-date="2027-01-20"]');
+  await page.click('.ev[data-id="b2"]');
+  await expect(page.locator('#fInkType')).toBeChecked();
+  await expect(page.locator('#fInk')).toHaveValue('#b8326b');
+  await page.locator('#fInk').fill('#2f74c0');
+  await expect(page.locator('#fInkType')).not.toBeChecked();
+  await page.click('#saveBtn');
+  expect(await page.evaluate(() => window.__planner.S.events.b2.ink)).toBe('#2f74c0');
+  await page.click('#backYear');
+  await expect(chip('2027-01-20')).toHaveAttribute('style', /color:\s*#2f74c0/);
+  await expect(chip('2027-01-12')).toHaveAttribute('style', /color:\s*#b8326b/);
+  await page.click('[data-date="2027-01-20"]');
+  await page.click('.ev[data-id="b2"]');
+  await page.check('#fInkType');
+  await page.click('#saveBtn');
+  expect(await page.evaluate(() => 'ink' in window.__planner.S.events.b2)).toBe(false);
+  // the type back to the usual color
+  await page.click('#backYear');
+  await page.click('#openSettings');
+  await page.click('#sTypes .trow[data-id=birthday] [data-ink-reset]');
+  await page.keyboard.press('Escape');
+  await expect(chip('2027-01-12')).not.toHaveAttribute('style', /color/);
+  expect(errors).toEqual([]);
+});
+
+test('day pictures blend into what is behind them, on screen and in the PDF', async ({ page }) => {
+  const errors = await open(page);
+  await page.evaluate(() => { const P = window.__planner; P.S.prefs.bg = { kind: 'color', color: '#3c7a5a', fade: 40, credit: null }; P.S.prefs.dayPics = { '2027-01-05': { e: '1f382', t: 40 } }; P.render(); });
+  const img = page.locator('[data-date="2027-01-05"] img.dpic');
+  expect(await img.evaluate(i => getComputedStyle(i).mixBlendMode)).toBe('multiply');
+  expect(await img.evaluate(i => getComputedStyle(i.closest('.cell')).isolation)).toBe('auto'); // nothing walls it off from the background
+  await page.click('#openExport');
+  await expect(page.locator('#xpLbl')).toHaveText(/Page 1 of/);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#xGo')]);
+  const pdf = require('fs').readFileSync(await dl.path()).toString('latin1');
+  expect(pdf).toContain('/BM /Multiply');
+  expect(pdf).toContain('/BM /Normal');    // and back to normal after the picture
+  expect(pdf).not.toMatch(/\/CA 0\.0[12]/);
+  // the file's cross-reference table still points at every object
+  const xi = pdf.lastIndexOf('\nxref\n'), rows = pdf.slice(xi).split('\n'), n = +rows[2].split(' ')[1];
+  for (let i = 1; i < n; i++) { const [off, , t] = rows[3 + i].split(' '); if (t === 'n') expect(pdf.slice(+off, +off + 12)).toMatch(new RegExp(`^${i} 0 obj`)); }
+  const sx = +pdf.match(/startxref\n(\d+)/)[1];
+  expect(pdf.slice(sx, sx + 4)).toBe('xref');
+  expect(errors).toEqual([]);
+});

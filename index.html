@@ -17,18 +17,18 @@
 /* Layout: one sheet of paper on a cool desk — toolbar, then a 4×3 month grid of note boxes; day view swaps in a schedule + editor. */
 :root{
   --bg:#eef1f5; --paper:#ffffff; --ink:#1b2532; --muted:#647080; --line:#cfd6df; --line-soft:#e4e8ee;
-  --accent:#2b5c8a; --accent-ink:#ffffff; --weekend:#f4f6f9; --danger:#b8392f; --focus:#4b8fd6; --warn:#8a5300; --warn-bg:#fff3d6; --warn-line:#e5a93a;
+  --accent:#2b5c8a; --accent-ink:#ffffff; --weekend:#f4f6f9; --danger:#b8392f; --focus:#4b8fd6; --pic-blend:multiply; --warn:#8a5300; --warn-bg:#fff3d6; --warn-line:#e5a93a;
   --shadow:0 1px 2px rgba(20,35,55,.06),0 6px 24px rgba(20,35,55,.07);
   --f-display:"Archivo","Helvetica Neue",Arial,sans-serif;
   --f-body:"Inter",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#0d1218; --paper:#151c25; --ink:#e2e8ef; --muted:#8f9bab; --line:#2d3946; --line-soft:#222c37;
-  --accent:#7db0e0; --accent-ink:#0d1218; --weekend:#19212b; --danger:#ef7d72; --focus:#7db0e0; --warn:#f3c56c; --warn-bg:#35290f; --warn-line:#8c6a22;
+  --accent:#7db0e0; --accent-ink:#0d1218; --weekend:#19212b; --danger:#ef7d72; --focus:#7db0e0; --pic-blend:screen; --warn:#f3c56c; --warn-bg:#35290f; --warn-line:#8c6a22;
   --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 24px rgba(0,0,0,.25); color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#0d1218; --paper:#151c25; --ink:#e2e8ef; --muted:#8f9bab; --line:#2d3946; --line-soft:#222c37;
-  --accent:#7db0e0; --accent-ink:#0d1218; --weekend:#19212b; --danger:#ef7d72; --focus:#7db0e0; --warn:#f3c56c; --warn-bg:#35290f; --warn-line:#8c6a22;
+  --accent:#7db0e0; --accent-ink:#0d1218; --weekend:#19212b; --danger:#ef7d72; --focus:#7db0e0; --pic-blend:screen; --warn:#f3c56c; --warn-bg:#35290f; --warn-line:#8c6a22;
   --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 24px rgba(0,0,0,.25); color-scheme:dark}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -80,6 +80,7 @@ button{cursor:pointer}
 .legend i{width:16px;height:11px;border:1px solid var(--line);display:inline-block}
 .types{display:flex;flex-direction:column;gap:6px}
 .trow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 8px;align-items:center;padding-bottom:8px;border-bottom:1px solid var(--line-soft)}
+.trow .topts input[type=color]{width:30px;height:24px;padding:1px}
 .trow .topts{grid-column:1 / -1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding-left:46px}
 .trow select{width:auto;padding:6px 6px;font-size:12px}
 .trow input[type=color]{width:38px;height:32px}
@@ -161,7 +162,7 @@ button{cursor:pointer}
 .cell.we{background:var(--weekend)}
 .cell.hol{background:var(--hol-bg)}
 .cell.obs{background:var(--obs-bg)}
-button.cell:hover{box-shadow:inset 0 0 0 2px var(--accent);z-index:1}
+button.cell:hover{box-shadow:inset 0 0 0 2px var(--accent)}
 .cell.sel{background:color-mix(in oklab,var(--accent) 22%,var(--paper))!important;box-shadow:inset 0 0 0 1px var(--accent)}
 .year.dragging,.year.dragging *{cursor:copy;user-select:none}
 .dragtip{position:fixed;z-index:60;pointer-events:none;background:var(--ink);color:var(--paper);border-radius:6px;padding:4px 8px;font-size:12px;font-weight:600}
@@ -172,8 +173,9 @@ button.cell:hover{box-shadow:inset 0 0 0 2px var(--accent);z-index:1}
 .chip b{width:6px;height:6px;border-radius:2px;flex:none}
 .chip span{overflow:hidden;text-overflow:ellipsis}
 /* a day picture: behind the box's text, over its shading and the calendar background */
-.cell{isolation:isolate}
-.cell .dpic{position:absolute;left:12%;top:18%;width:76%;height:72%;object-fit:contain;z-index:-1;pointer-events:none;user-select:none}
+.cell .dpic{position:absolute;left:12%;top:18%;width:76%;height:72%;object-fit:contain;z-index:0;pointer-events:none;user-select:none;mix-blend-mode:var(--pic-blend)}
+/* the box's text sits above its picture; nothing here starts a new layer, so the picture blends with the calendar behind */
+.cell > :not(.dpic){position:relative;z-index:1}
 .dhpic{width:52px;height:52px;object-fit:contain;flex:none}
 #dayPicD{z-index:30} /* opens over Settings when choosing a type's picture */
 .tpic{padding:3px 8px;font-size:12px;gap:5px}
@@ -181,10 +183,12 @@ button.cell:hover{box-shadow:inset 0 0 0 2px var(--accent);z-index:1}
 .fpic{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .fpic img{width:34px;height:34px;object-fit:contain;border:1px solid var(--line-soft);border-radius:6px;background:var(--weekend);padding:2px}
 .fpic span{font-size:13px;flex:1;min-width:12ch}
+.fpic input[type=color]{width:44px;height:30px;padding:2px}
+.fpic input[type=color].dim{opacity:.55}
 .dpprev{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:start}
 .dpbox{position:relative;width:118px;height:104px;border:1px solid var(--line);background:var(--paper);border-radius:4px;isolation:isolate;overflow:hidden}
 .dpbox .n{position:absolute;left:6px;top:5px;font-weight:700;font-size:12px}
-.dpbox img{position:absolute;left:12%;top:18%;width:76%;height:72%;object-fit:contain;z-index:-1}
+.dpbox img{position:absolute;left:12%;top:18%;width:76%;height:72%;object-fit:contain;z-index:-1;mix-blend-mode:var(--pic-blend)}
 .dpbox .dpev{position:absolute;left:6px;right:6px;top:22px;font-size:10px;line-height:1.2;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .dpside{display:flex;flex-direction:column;gap:10px;min-width:0}
 .dpgrid{display:flex;flex-direction:column;gap:10px}
@@ -526,6 +530,9 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
           <div class="field"><label class="lbl" for="fPos">Position in the day box</label>
             <select id="fPos"><option value="">Same as its type</option><option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option></select>
             <span class="note">Where the title sits in its day box on the year view and printed pages. Same as its type follows the position set for the event type in Settings.</span></div>
+          <div class="field"><label class="lbl" for="fInk">Text color on the calendar</label>
+            <div class="fpic"><label class="check"><input type="checkbox" id="fInkType" checked> <span id="fInkTypeLbl">Same as its type</span></label><input type="color" id="fInk" value="#1b2532" aria-label="Text color"></div>
+            <span class="note">The color of the title in day boxes on the year view and printed pages. Pick a color to give this event its own.</span></div>
           <div class="field"><span class="lbl">Picture on its day box</span>
             <div class="fpic"><img id="fPicThumb" alt="" hidden><span id="fPicTxt">Same as its type</span><button type="button" class="btn" id="fPicBtn">Choose</button></div>
             <span class="note">Shown behind the day’s text unless the day has its own picture. Saved with the event.</span></div>
@@ -647,7 +654,7 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
     <label class="field"><span>Event shade strength: <b id="sTStrVal">30%</b></span><input type="range" id="sTStr" min="8" max="70" step="1" value="30"></label>
     <div class="types" id="sTypes"></div>
     <button class="btn" type="button" id="addType" style="align-self:flex-start">Add type</button>
-    <p class="note">Rename a type or change its color here. The text size and position change every event of that type at once, except events given their own in the event form. Untick Shade for types you don't want shaded on the year view; their events still show in the day box. When a day has more than one shaded type, or a holiday as well, the box splits into side-by-side bands.</p>
+    <p class="note">Rename a type or change its color here. The text size, position, text color and picture change every event of that type at once, except events given their own in the event form. Untick Shade for types you don't want shaded on the year view; their events still show in the day box. When a day has more than one shaded type, or a holiday as well, the box splits into side-by-side bands.</p>
   </aside>
 </div>
 
@@ -1282,6 +1289,13 @@ const POS_NAMES = { top: 'Top', middle: 'Middle', bottom: 'Bottom' };
 const ownPos = e => POSITIONS.includes(e?.pos) ? e.pos : '';
 const typePos = t => t?.pos === 'middle' || t?.pos === 'bottom' ? t.pos : 'top';
 const posOf = e => ownPos(e) || typePos(typeOf(e));
+// Text color of an event's title in day boxes: its own, else its event type's, else the usual ink ('' when usual).
+// One date of a series stores 'type' to follow the type.
+const INK_DEFAULT = '#1b2532';
+const readInk = v => /^#[0-9a-f]{6}$/i.test(String(v ?? '').trim()) ? String(v).trim().toLowerCase() : undefined;
+const ownInk = e => readInk(e?.ink) || '';
+const typeInk = t => readInk(t?.ink) || '';
+const inkOf = e => ownInk(e) || typeInk(typeOf(e));
 // a spreadsheet cell, form value or file value as a position (blank or anything else is no position of its own)
 const readPos = v => { const t = String(v ?? '').trim().toLowerCase(); return /^(t|top|head|start)$/.test(t) ? 'top' : /^(m|mid|middle|center|centre|centered|centred)$/.test(t) ? 'middle' : /^(b|bottom|bot|end|foot)$/.test(t) ? 'bottom' : undefined; };
 // an event's place: its Location field, or a "Location: …" first line in its notes (older Outlook imports)
@@ -1306,6 +1320,7 @@ const FIELDS = [
     word: /^(top|middle|center|centre|bottom)$/i, show: e => ownPos(e) ? POS_NAMES[ownPos(e)] : '', wordOf: v => v.toLowerCase(),
     form: 'fPos', formValue: e => ownPos(e), help: 'Position is Top, Middle or Bottom of the day box; leave it blank to use the position of the event type' },
   { key: 'pic', read: v => picClean(v) },
+  { key: 'ink', perDate: true, read: readInk, reset: 'type' },
   { key: 'yearly', read: v => typeof v === 'string' && YEARLY[v] ? v : undefined },
   { key: 'since', read: v => Number.isInteger(v) && v >= 1800 && v <= new Date().getFullYear() ? v : undefined },
 ];
@@ -1495,7 +1510,7 @@ function renderYear() {
       // holiday-only days keep their class shading; days with a shaded event type get side-by-side bands
       const bg = bands.some(b => b.type)
         ? ` style="background:linear-gradient(90deg,${bands.map((b, j) => `${css(b)} ${(j * 100 / bands.length).toFixed(2)}% ${((j + 1) * 100 / bands.length).toFixed(2)}%`).join(',')}),var(--cellbase,var(--paper))"` : '';
-      const chip = e => `<span class="chip${sizeOf(e) !== 2 ? ' s' + sizeOf(e) : ''}"${e.dayCount > 1 ? ` title="${esc(dayTitle(e))}"` : ''}><b style="background:${evColor(e)}"></b><span>${esc(e.title)}</span></span>`;
+      const chip = e => `<span class="chip${sizeOf(e) !== 2 ? ' s' + sizeOf(e) : ''}"${inkOf(e) ? ` style="color:${inkOf(e)}"` : ''}${e.dayCount > 1 ? ` title="${esc(dayTitle(e))}"` : ''}><b style="background:${evColor(e)}"></b><span>${esc(e.title)}</span></span>`;
       // each group in its place in the box
       const more = p => box.more?.group === p ? `<span class="more">+${box.more.count} more</span>` : '';
       const shown = POSITIONS.map(p => { const html = box.groups[p].map(chip).join('') + more(p); return !html ? '' : p === 'top' ? html : `<span class="${p === 'middle' ? 'cpm' : 'cpb'}">${html}</span>`; }).join('');
@@ -1581,6 +1596,7 @@ function fillForm(e) {
   $('#fLast').min = e ? e.wall.date : S.day; $('#fLast').value = e ? e.wall.last : S.day;
   fillLookForm(e);
   S.formPic = picClean(e ? S.events[e.id]?.pic : undefined); updateFormPic();
+  $('#fInkType').checked = !ownInk(e); if (ownInk(e)) $('#fInk').value = ownInk(e); syncInkUI();
   $('#fLoc').value = e ? locOf(e) : ''; $('#fNotes').value = e ? notesOf(e) : '';
   renderTypeSelect(e ? (typeOf(e)?.id || '') : (S.lastType && S.prefs.types.some(t => t.id === S.lastType) ? S.lastType : S.prefs.types[0]?.id || ''));
   if (!$('#fTz').options.length) $('#fTz').innerHTML = tzOptions();
@@ -2440,6 +2456,29 @@ async function dropFromAccount(id) {
   catch (err) { console.warn(err); }
 }
 
+/* A day picture blends into what's behind it (a multiply blend) on paper as on screen. jsPDF can't write a blend mode,
+   so a picture's graphics state carries a stroke opacity no drawing uses (BLEND_MARK), the state after it another
+   (BLEND_NORMAL), and pdfBlob() rewrites them with /BM /Multiply and /BM /Normal once the PDF is made, moving the file's
+   cross-reference offsets to match. (A blend mode stays in force until changed, so the normal one must be written.) */
+const BLEND_MARK = 0.01, BLEND_NORMAL = 0.02;
+function pdfBlob(doc) {
+  const bytes = new Uint8Array(doc.output('arraybuffer'));
+  let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  // jsPDF writes numbers without trailing zeros ("0.7", "1.")
+  const mark = /<<\n\/ca ([\d.]+)\n\/CA 0\.0([12])\n>>/g, edits = []; let m;
+  while ((m = mark.exec(s))) edits.push({ at: m.index, len: m[0].length, text: `<<\n/ca ${m[1]}\n/CA 1\n/BM /${m[2] === '1' ? 'Multiply' : 'Normal'}\n>>` });
+  const xi = s.lastIndexOf('\nxref\n');
+  if (!edits.length || xi < 0) return new Blob([bytes], { type: 'application/pdf' });
+  const shift = off => off + edits.filter(e => e.at < off).reduce((a, e) => a + e.text.length - e.len, 0);
+  let out = '', pos = 0;
+  for (const e of edits) { out += s.slice(pos, e.at) + e.text; pos = e.at + e.len; }
+  out += s.slice(pos, xi);
+  out += s.slice(xi).replace(/^(\d{10}) (\d{5}) n/gm, (_, off, gen) => `${String(shift(+off)).padStart(10, '0')} ${gen} n`)
+    .replace(/startxref\n(\d+)/, (_, x) => `startxref\n${shift(+x)}`);
+  const arr = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) arr[i] = out.charCodeAt(i) & 255;
+  return new Blob([arr], { type: 'application/pdf' });
+}
+
 /* ---------- the picture drawer ----------
    Chooses a picture for a day ({ kind: 'day', k }), for an event type's default ({ kind: 'type', id }), or for the event
    being edited in the form ({ kind: 'event' }, kept in S.formPic until the event is saved). */
@@ -2532,6 +2571,15 @@ function updateFormPic() {
   $('#fPicBtn').textContent = shown || own ? 'Change' : 'Choose';
 }
 $('#fPicBtn').onclick = () => openPicker({ kind: 'event' });
+// the event form's text color: following its type shows the type's color; picking a color gives the event its own
+function syncInkUI() {
+  const t = typeOf({ type: $('#fType').value }), follow = $('#fInkType').checked;
+  $('#fInkTypeLbl').textContent = `Same as its type${t && typeInk(t) ? '' : ' (usual)'}`;
+  if (follow) $('#fInk').value = (t && typeInk(t)) || INK_DEFAULT;
+  $('#fInk').classList.toggle('dim', follow);
+}
+$('#fInk').addEventListener('input', () => { $('#fInkType').checked = false; syncInkUI(); });
+$('#fInkType').addEventListener('change', syncInkUI);
 $('#openDayPic').onclick = () => openDayPicker(S.day);
 $('#dpGrid').addEventListener('click', e => { const b = e.target.closest('[data-pic]'); if (b) { $('#dpMsg').textContent = ''; setDayPic(b.dataset.pic); } });
 $('#dpSearch').addEventListener('input', renderPicGrid);
@@ -2648,6 +2696,7 @@ function renderTypesEditor() {
     <div class="topts">
       <select data-f="size" aria-label="Text size for ${esc(t.name)}" title="Text size for events of this type that don’t have their own">${[2, 1, 3].map(n => `<option value="${n}" ${typeSize(t) === n ? 'selected' : ''}>${n === 2 ? 'Normal text' : SIZE_NAMES[n] + ' text'}</option>`).join('')}</select>
       <select data-f="pos" aria-label="Position in the day box for ${esc(t.name)}" title="Where events of this type sit in the day box, unless they have their own">${POSITIONS.map(v => `<option value="${v}" ${typePos(t) === v ? 'selected' : ''}>${POS_NAMES[v]} of the box</option>`).join('')}</select>
+      <label class="sh" title="Text color for events of this type that don’t have their own">Text <input type="color" data-f="ink" value="${typeInk(t) || INK_DEFAULT}" aria-label="Text color for ${esc(t.name)}"></label>${typeInk(t) ? `<button type="button" class="btn ghost tpic" data-ink-reset title="Back to the usual text color">Usual</button>` : ''}
       <label class="sh"><input type="checkbox" data-f="shade" ${t.shade ? 'checked' : ''}> Shade</label>
       <button type="button" class="btn ghost tpic" data-pic-type title="Default picture for the day boxes of ${esc(t.name)} events">${picClean(t.pic)?.e && t.pic.e !== 'none' ? `<img src="${picURL(t.pic.e)}" alt="">Picture` : '+ Picture'}</button>
     </div></div>`).join('');
@@ -2659,6 +2708,7 @@ function renderTypeSelect(val) {
   const t = S.prefs.types.find(x => x.id === sel.value);
   $('#fTypeDot').style.background = t ? t.color : 'var(--line)';
   if ($('#fPicTxt')) updateFormPic();
+  if ($('#fInkType')) syncInkUI();
   $('#fSize').options[0].textContent = `Same as its type (${SIZE_NAMES[typeSize(t)]})`;
   $('#fPos').options[0].textContent = `Same as its type (${POS_NAMES[typePos(t)]})`;
 }
@@ -2848,7 +2898,7 @@ function yearGeometry(w, h, o) {
 class CanvasDoc {
   GState = class { constructor(o) { Object.assign(this, o); } };
   get off() { return this.only != null && this.pg !== this.only; }
-  setGState(g) { this.c.globalAlpha = g.opacity ?? 1; }
+  setGState(g) { this.c.globalAlpha = g.opacity ?? 1; this.c.globalCompositeOperation = g['stroke-opacity'] === BLEND_MARK ? 'multiply' : 'source-over'; }
   addImage(src, fmt, x, y, w, h) { if (this.off) return; const im = bgImgEl(src); if (im?.complete && im.naturalWidth) this.c.drawImage(im, x, y, w, h); }
   // dx, dy: the canvas's top-left corner on the scaled page, in canvas pixels (a zoomed preview draws only what's in view)
   // only: with a document of several pages, draw just that page (0-based); the others are laid out but not drawn
@@ -2947,7 +2997,7 @@ function buildPDF(o, view) {
     const pic = boxPic(k, list);
     if (pic) {
       const src = picPNG(pic.e, o.gray), sz = Math.min(cw * .76, ch * .72), px = cx + (cw - sz) / 2, py = cy + ch * .18 + (ch * .72 - sz) / 2;
-      if (src) { doc.setGState(new doc.GState({ opacity: picAlpha(pic) })); doc.addImage(src, 'PNG', px, py, sz, sz, 'pic' + pic.e + (o.gray ? 'g' : ''), 'FAST'); doc.setGState(new doc.GState({ opacity: 1 })); }
+      if (src) { doc.setGState(new doc.GState({ opacity: picAlpha(pic), 'stroke-opacity': BLEND_MARK })); doc.addImage(src, 'PNG', px, py, sz, sz, 'pic' + pic.e + (o.gray ? 'g' : ''), 'FAST'); doc.setGState(new doc.GState({ opacity: 1, 'stroke-opacity': BLEND_NORMAL })); }
       picsDrawn = true;
     }
     D(LINE); doc.rect(cx, cy, cw, ch, 'S');
@@ -2973,7 +3023,7 @@ function buildPDF(o, view) {
       const draw = (items, ty) => { for (const it of items) {
         if (it.more) { doc.setFont('helvetica', 'normal'); doc.setFontSize(it.z); T(MUT); doc.text(it.more, cx + pd, ty + it.z * .95); ty += it.h; continue; }
         const { e, z } = it; doc.setFontSize(z); doc.setFont('helvetica', sizeOf(e) === 1 ? 'bold' : 'normal');
-        F(evC(e)); doc.rect(cx + pd, ty + z * .95 - z * .62, z * .6, z * .6, 'F'); T(sizeOf(e) === 3 ? MUT : INK);
+        F(evC(e)); doc.rect(cx + pd, ty + z * .95 - z * .62, z * .6, z * .6, 'F'); T(inkOf(e) ? hexRgb(inkOf(e)) : sizeOf(e) === 3 ? MUT : INK);
         for (const ln of it.lines) { doc.text(ln, cx + pd + z * .9, ty + z * .95); ty += it.lh; }
       } };
       draw(blocks.top, top);
@@ -3384,6 +3434,7 @@ $('#evForm').addEventListener('submit', async e => {
     ...cleanFields({ title, location: $('#fLoc').value.trim(), notes: $('#fNotes').value.trim(), type: $('#fType').value,
       color: S.prefs.types.find(t => t.id === $('#fType').value)?.color || base?.color || '#5a6878' }), ...readLookForm() };
   const formPic = picClean(S.formPic);
+  fields.ink = $('#fInkType').checked ? undefined : readInk($('#fInk').value);
   if (fields.type) S.lastType = fields.type;
   let ev, note;
   if (base && o?.recurring && radioVal('fScope') === 'one') {
@@ -3515,6 +3566,7 @@ $('#sTStr').oninput = e => setPref({ typeStr: +e.target.value });
 $('#sTypes').addEventListener('input', e => {
   const row = e.target.closest('.trow'), f = e.target.dataset.f; if (!row || !f) return;
   if (f === 'color') updateType(row.dataset.id, { color: e.target.value });
+  if (f === 'ink') updateType(row.dataset.id, { ink: e.target.value.toLowerCase() === INK_DEFAULT ? undefined : e.target.value.toLowerCase() });
   if (f === 'name') updateType(row.dataset.id, { name: e.target.value.trim() || 'Untitled type' });
 });
 $('#sTypes').addEventListener('change', e => {
@@ -3526,6 +3578,7 @@ $('#sTypes').addEventListener('change', e => {
 });
 $('#sTypes').addEventListener('click', e => {
   const pb = e.target.closest('[data-pic-type]'); if (pb) { openPicker({ kind: 'type', id: pb.closest('.trow').dataset.id }); return; }
+  if (e.target.closest('[data-ink-reset]')) { updateType(e.target.closest('.trow').dataset.id, { ink: undefined }); renderTypesEditor(); return; }
   const b = e.target.closest('[data-del]'); if (!b) return;
   const id = b.closest('.trow').dataset.id, used = Object.values(S.events).filter(ev => typeOf(ev)?.id === id).length;
   if (!b.classList.contains('armed')) { b.classList.add('armed'); b.setAttribute('aria-label', used ? `Delete type used by ${used} event${used > 1 ? 's' : ''}? Click again` : 'Click again to delete'); b.title = b.getAttribute('aria-label'); return; }
@@ -3804,7 +3857,7 @@ $('#xGo').onclick = async () => {
   try {
     const codes = []; if (S.prefs.picsOn !== false) { const [a, b] = pRange(), ev = byDate(); for (let k = a; k <= b; k = addDays(k, 1)) { const pic = boxPic(k, ev[k] || []); if (pic) codes.push(pic.e); } }
     if (codes.length) { msg.textContent = 'Getting the day pictures…'; const got = await loadPics(codes, o.gray); if (got.some(x => !x)) msg.textContent = 'Some day pictures couldn’t be loaded, so they’re left out. Check your connection.'; }
-    const doc = buildPDF(o), blob = doc.output('blob');
+    const doc = buildPDF(o), blob = pdfBlob(doc);
     const kind = radioVal('xp'), sizeName = o.size === 'custom' ? `${o.cw}x${o.ch}${o.cu}` : o.size;
     const name = `calendar-${calSlug() ? calSlug() + '-' : ''}${pLabel(S.year, '-')}-${kind === 'custom' ? 'custom' : kind}-${sizeName}-${o.orient}.pdf`;
     const pages = doc.getNumberOfPages();
@@ -4619,7 +4672,7 @@ $('#olExport').addEventListener('change', updateOutlookExport);
 $('#olExpGo').onclick = runOutlookExport;
 
 window.addEventListener('hashchange', route);
-window.__planner = { S, Store, Cal, CanvasDoc, sitrepData, sitrepText, sitrepPDF, dayPic, boxPic, evPic, emojiCode, openCalendar, createCalendar, deleteCalendar, bgLook, washed, dayBox, pRange, pLabel, pYearOf, pHolidays, buildPDF, render, planPages, readExport, writeExport, updateExportUI, holidays, expandAll, eventsOn, yearConflicts, buildICS: (l, h) => buildICS(l, h), parseICS };
+window.__planner = { S, Store, Cal, CanvasDoc, pdfBlob, inkOf, sitrepData, sitrepText, sitrepPDF, dayPic, boxPic, evPic, emojiCode, openCalendar, createCalendar, deleteCalendar, bgLook, washed, dayBox, pRange, pLabel, pYearOf, pHolidays, buildPDF, render, planPages, readExport, writeExport, updateExportUI, holidays, expandAll, eventsOn, yearConflicts, buildICS: (l, h) => buildICS(l, h), parseICS };
 initStore().then(() => { syncSettingsUI(); applyPrefs(); });
 updateCalUI(); syncSettingsUI(); applyPrefs(); route();
 })();
