@@ -79,6 +79,10 @@ _Avoid_: long event, banner event
 : One date's square on the year view and on PDF year and month pages. It holds the date, colour bands (holiday first, then shaded event types, at most four, or weekend shading when there are none), the events placed by position, "+N more" when they don't all fit, and the holiday name at the foot. The screen has room for three events; paper fits as many as the box's height allows at each event's text size. Either way, the events left out are the last ones in position order, and "+N more" goes in the group of the first one left out. Day pages are not day boxes.
 _Avoid_: cell, square, tile
 
+**Text color**
+: The color of an event's title in day boxes on the year view and PDF year and month pages. Like **text size** and **position**, an event either has its own or, stored as no value, follows its **event type's text color**; with neither, titles use the usual ink. One date of a series stores 'type' to follow the type. Kept in backups and the account; not in spreadsheets or .ics files.
+_Avoid_: font color, ink (in conversation)
+
 **Position**
 : Where an event's title sits in its day box: top, middle or bottom. Like **text size**, an event either has its own position or, stored as no value, follows its **event type's position** (top unless set), so a whole group can be moved at once. One date of a series stores 'type' to follow the type. Top events stack under the date, bottom events sit above the holiday name, and middle events are centered in the space between. It applies to the year view and the year and month pages of PDFs, not to day pages.
 _Avoid_: alignment, placement
@@ -150,7 +154,7 @@ _Avoid_: address, venue
 ## Look
 
 **Day picture**
-: A picture on one date's day box, from the open-source Twemoji set, such as a cake on a birthday. It sits over the calendar background and the box's shading and under its text, on the year view and on PDF year and month pages, with its own transparency (60% unless changed, at most 90%). It can be on one date, or on the same month and day every year; a date's own picture wins over a yearly one. An **event type** can have a default picture, and an **event** can have its own picture or none, which applies to every date of a series. A day box shows the date's own picture if it has one (which can also be "no picture"), otherwise the picture of the first event on its first day that has one, its own or its type's, taking events in **position** order. Day pictures are part of the open calendar's settings, so they travel in backups and with the account. Pages that show one carry a Twemoji credit line. Settings can hide them all.
+: A picture on one date's day box, from the open-source Twemoji set, such as a cake on a birthday. It sits over the calendar background and the box's shading and under its text, on the year view and on PDF year and month pages, with its own transparency (60% unless changed, at most 90%). It blends into what's behind it (a multiply blend, so the background's colors show through and tint it), on screen and in the PDF alike; in dark mode the screen uses a screen blend, which suits dark paper. It can be on one date, or on the same month and day every year; a date's own picture wins over a yearly one. An **event type** can have a default picture, and an **event** can have its own picture or none, which applies to every date of a series. A day box shows the date's own picture if it has one (which can also be "no picture"), otherwise the picture of the first event on its first day that has one, its own or its type's, taking events in **position** order. Day pictures are part of the open calendar's settings, so they travel in backups and with the account. Pages that show one carry a Twemoji credit line. Settings can hide them all.
 _Avoid_: sticker, icon, decoration
 
 **Calendar background**
