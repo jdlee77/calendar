@@ -86,6 +86,17 @@ button{cursor:pointer}
 .trow input[type=color]{width:38px;height:32px}
 .trow .sh{font-size:12px;display:flex;align-items:center;gap:4px;color:var(--muted)}
 .trow .btn.armed{color:var(--danger);border-color:var(--danger)}
+.tmove{grid-column:1 / -1;display:flex;flex-direction:column;gap:8px;margin:2px 0 4px 46px;padding:10px;border:1px solid var(--line);border-radius:10px}
+.tmove .row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.tmove select,.tmove input[type=text],.tmove input[type=search]{width:auto;flex:1 1 140px;padding:6px 8px;font-size:13px}
+.tmove .tmlist{max-height:260px;overflow:auto;display:flex;flex-direction:column;border:1px solid var(--line-soft);border-radius:8px}
+.tmove .tmlist label{display:flex;align-items:center;gap:8px;padding:5px 8px;font-size:13px;border-bottom:1px solid var(--line-soft);cursor:pointer}
+.tmove .tmlist label:last-child{border-bottom:0}
+.tmove .tmlist label[hidden]{display:none}
+.tmove .tmlist small{margin-left:auto;color:var(--muted);white-space:nowrap}
+.tmove .tmempty{padding:10px;color:var(--muted);font-size:13px}
+.linkish{background:none;border:0;padding:0;color:var(--accent);cursor:pointer;font:inherit;font-size:12.5px;text-decoration:underline}
+#sTypeMsg:empty{display:none}
 .typedot{width:14px;height:14px;border-radius:4px;display:inline-block;flex:none}
 .linkbtn{background:none;border:0;padding:0;color:var(--accent);font-weight:600;font-size:12px;align-self:flex-start;text-decoration:underline;text-underline-offset:2px}
 .hols{display:flex;flex-direction:column;border:1px solid var(--line-soft);border-radius:8px;overflow:hidden}
@@ -654,8 +665,9 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
     <label class="check"><input type="checkbox" id="sTypeShade"> Shade days on the year view by event type</label>
     <label class="field"><span>Event shade strength: <b id="sTStrVal">30%</b></span><input type="range" id="sTStr" min="8" max="70" step="1" value="30"></label>
     <div class="types" id="sTypes"></div>
+    <p class="msg" id="sTypeMsg" role="status"></p>
     <button class="btn" type="button" id="addType" style="align-self:flex-start">Add type</button>
-    <p class="note">Rename a type or change its color here. The text size, position, text color and picture change every event of that type at once, except events given their own in the event form. Untick Shade for types you don't want shaded on the year view; their events still show in the day box. When a day has more than one shaded type, or a holiday as well, the box splits into side-by-side bands.</p>
+    <p class="note">Rename a type or change its color here. Move events puts some or all of a type’s events into another type, for example to split Birthday into family and friends. The text size, position, text color and picture change every event of that type at once, except events given their own in the event form. Untick Shade for types you don't want shaded on the year view; their events still show in the day box. When a day has more than one shaded type, or a holiday as well, the box splits into side-by-side bands.</p>
   </aside>
 </div>
 
@@ -2901,7 +2913,76 @@ function renderTypesEditor() {
       <label class="sh" title="Text color for events of this type that don’t have their own">Text <input type="color" data-f="ink" value="${typeInk(t) || INK_DEFAULT}" aria-label="Text color for ${esc(t.name)}"></label>${typeInk(t) ? `<button type="button" class="btn ghost tpic" data-ink-reset title="Back to the usual text color">Usual</button>` : ''}
       <label class="sh"><input type="checkbox" data-f="shade" ${t.shade ? 'checked' : ''}> Shade</label>
       <button type="button" class="btn ghost tpic" data-pic-type title="Default picture for the day boxes of ${esc(t.name)} events">${picClean(t.pic)?.e && t.pic.e !== 'none' ? `<img src="${picURL(t.pic.e)}" alt="">Picture` : '+ Picture'}</button>
-    </div></div>`).join('');
+      ${(n => n ? `<button type="button" class="btn ghost" data-tmove aria-expanded="${TM.from === t.id}" title="Move some or all of these events to another type">Move ${plural(n, 'event')}…</button>` : '')(typeEvents(t.id).length)}
+    </div>${TM.from === t.id ? moverHTML(t) : ''}</div>`).join('');
+  if (TM.from) syncMover();
+}
+/* moving events between types: the events of one type, ticked ones moved to another (or a new) type, with undo */
+const TM = { from: null, picked: new Set(), q: '', to: '', newName: '', undo: null };
+// a type's events: each event or whole repeating series once, by its own type (or, with none, the type of its color)
+const typeEvents = id => Object.values(S.events).filter(e => typeOf(e)?.id === id).sort((a, b) => a.title.localeCompare(b.title) || a.date.localeCompare(b.date));
+function evWhen(e) {
+  const d = parse(e.date), md = `${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}`, r = e.repeat;
+  if (r?.freq === 'yearly' && (r.interval || 1) === 1) return `Every year · ${md}`;
+  if (r?.freq) return `Repeats · from ${fmtShort(e.date)}`;
+  return fmtShort(e.date);
+}
+function moverHTML(t) {
+  const list = typeEvents(t.id), others = S.prefs.types.filter(x => x.id !== t.id);
+  if (!others.some(x => x.id === TM.to) && TM.to !== 'new') TM.to = others[0]?.id || 'new';
+  return `<div class="tmove" id="tMove" data-from="${esc(t.id)}">
+    <div class="row"><b style="font-size:13px">Move to</b>
+      <select id="tmTo" aria-label="Move the ticked ${esc(t.name)} events to">${others.map(x => `<option value="${esc(x.id)}" ${TM.to === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="new" ${TM.to === 'new' ? 'selected' : ''}>New type…</option></select>
+      <input type="text" id="tmNew" maxlength="40" placeholder="Name of the new type" aria-label="Name of the new type" value="${esc(TM.newName)}" ${TM.to === 'new' ? '' : 'hidden'}></div>
+    ${list.length ? `<div class="row"><input type="search" id="tmQ" placeholder="Find by name" aria-label="Find ${esc(t.name)} events by name" value="${esc(TM.q)}">
+      <button type="button" class="linkish" data-tm-all>Select all shown</button><button type="button" class="linkish" data-tm-none>Select none</button></div>
+    <div class="tmlist" id="tmList">${list.map(e => `<label data-title="${esc(e.title.toLowerCase())}"><input type="checkbox" value="${esc(e.id)}" ${TM.picked.has(e.id) ? 'checked' : ''}><span>${esc(e.title)}</span><small>${esc(evWhen(e))}</small></label>`).join('')}</div>`
+      : `<div class="tmempty">No events have this type yet.</div>`}
+    <div class="row"><button type="button" class="btn primary" id="tmGo">Move</button><button type="button" class="btn ghost" id="tmCancel">Cancel</button></div>
+  </div>`;
+}
+function syncMover() {
+  const box = $('#tMove'); if (!box) return;
+  const q = TM.q.trim().toLowerCase();
+  box.querySelectorAll('#tmList label').forEach(l => l.hidden = !!q && !l.dataset.title.includes(q));
+  const n = TM.picked.size, to = TM.to === 'new' ? (TM.newName.trim() || 'a new type') : S.prefs.types.find(x => x.id === TM.to)?.name;
+  $('#tmGo').textContent = n ? `Move ${plural(n, 'event')} to ${to}` : 'Tick the events to move';
+  $('#tmGo').disabled = !n || (TM.to === 'new' && !TM.newName.trim());
+}
+function openMover(id) {
+  Object.assign(TM, { from: TM.from === id ? null : id, picked: new Set(), q: '', newName: '' });
+  $('#sTypeMsg').textContent = '';
+  renderTypesEditor();
+  $('#tmQ')?.focus();
+}
+async function moveEvents() {
+  const from = TM.from, ids = [...TM.picked].filter(id => S.events[id]);
+  if (!ids.length) return;
+  let to = TM.to;
+  const undo = { types: S.prefs.types, events: ids.map(id => S.events[id]) };
+  if (to === 'new') {
+    const used = new Set(S.prefs.types.map(t => t.color)), color = ['#e07a2f', '#2a9d8f', '#8e6bbf', '#3f8f5a', '#b5893b', '#c45b72', '#6b7f99'].find(c => !used.has(c)) || '#6a8fd0';
+    const src = S.prefs.types.find(t => t.id === from);
+    to = 't' + Date.now().toString(36);
+    // the new type starts with the look of the one the events came from, except its color
+    setPref({ types: [...S.prefs.types, { ...src, id: to, name: TM.newName.trim().slice(0, 40), color }] });
+  }
+  for (const id of ids) {
+    const e = S.events[id], ex = e.exceptions && Object.fromEntries(Object.entries(e.exceptions).map(([k, v]) => [k, v && v.type === from ? { ...v, type: to } : v]));
+    await Store.put({ ...e, type: to, ...(ex ? { exceptions: ex } : {}) });
+  }
+  const name = S.prefs.types.find(t => t.id === to)?.name;
+  TM.undo = undo; Object.assign(TM, { from: null, picked: new Set(), q: '', newName: '', to: '' });
+  render(); renderTypesEditor();
+  $('#sTypeMsg').className = 'msg ok';
+  $('#sTypeMsg').innerHTML = `Moved ${plural(ids.length, 'event')} to <b>${esc(name)}</b>. <button type="button" class="linkish" id="tmUndo">Undo</button>`;
+}
+async function undoMove() {
+  const u = TM.undo; if (!u) return; TM.undo = null;
+  for (const e of u.events) await Store.put(e);
+  setPref({ types: u.types });
+  render(); renderTypesEditor();
+  $('#sTypeMsg').className = 'msg'; $('#sTypeMsg').textContent = `Moved ${plural(u.events.length, 'event')} back.`;
 }
 function renderTypeSelect(val) {
   const sel = $('#fType');
@@ -3787,6 +3868,15 @@ $('#sTypes').addEventListener('change', e => {
   if (e.target.dataset.f === 'pos') { const v = e.target.value; updateType(row.dataset.id, { pos: v === 'middle' || v === 'bottom' ? v : undefined }); }
 });
 $('#sTypes').addEventListener('click', e => {
+  const mv = e.target.closest('[data-tmove]'); if (mv) { openMover(mv.closest('.trow').dataset.id); return; }
+  if (e.target.closest('#tMove')) {
+    const shown = () => [...$$('#tmList label')].filter(l => !l.hidden).map(l => l.querySelector('input'));
+    if (e.target.closest('[data-tm-all]')) shown().forEach(i => { i.checked = true; TM.picked.add(i.value); });
+    if (e.target.closest('[data-tm-none]')) { TM.picked.clear(); $$('#tmList input').forEach(i => i.checked = false); }
+    if (e.target.closest('#tmCancel')) { TM.from = null; renderTypesEditor(); return; }
+    if (e.target.closest('#tmGo')) { moveEvents(); return; }
+    syncMover(); return;
+  }
   const pb = e.target.closest('[data-pic-type]'); if (pb) { openPicker({ kind: 'type', id: pb.closest('.trow').dataset.id }); return; }
   if (e.target.closest('[data-ink-reset]')) { updateType(e.target.closest('.trow').dataset.id, { ink: undefined }); renderTypesEditor(); return; }
   const b = e.target.closest('[data-del]'); if (!b) return;
@@ -3796,6 +3886,22 @@ $('#sTypes').addEventListener('click', e => {
   for (const ev of Object.values(S.events)) if (typeOf(ev)?.id === id) Store.put({ ...ev, type: '', color: evColor(ev) });
   setPref({ types: S.prefs.types.filter(t => t.id !== id) }); renderTypesEditor();
 });
+$('#sTypes').addEventListener('change', e => {
+  if (!e.target.closest('#tMove')) return;
+  e.stopPropagation(); // not a change to the type's own settings
+  if (e.target.matches('#tmList input')) e.target.checked ? TM.picked.add(e.target.value) : TM.picked.delete(e.target.value);
+  if (e.target.id === 'tmTo') { TM.to = e.target.value; $('#tmNew').hidden = TM.to !== 'new'; if (TM.to === 'new') $('#tmNew').focus(); }
+  syncMover();
+}, true);
+$('#sTypes').addEventListener('input', e => {
+  if (!e.target.closest('#tMove')) return;
+  e.stopPropagation();
+  if (e.target.id === 'tmQ') TM.q = e.target.value;
+  if (e.target.id === 'tmNew') TM.newName = e.target.value;
+  syncMover();
+}, true);
+$('#sTypes').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.closest('#tMove') && e.target.matches('input[type=text],input[type=search]')) { e.preventDefault(); if (!$('#tmGo').disabled) moveEvents(); } });
+$('#sTypeMsg').addEventListener('click', e => { if (e.target.id === 'tmUndo') undoMove(); });
 $('#addType').onclick = () => {
   const used = new Set(S.prefs.types.map(t => t.color)), color = ['#e07a2f','#2a9d8f','#8e6bbf','#3f8f5a','#b5893b','#c45b72','#6b7f99'].find(c => !used.has(c)) || '#6a8fd0';
   const id = 't' + Date.now().toString(36);
@@ -4882,7 +4988,7 @@ $('#olExport').addEventListener('change', updateOutlookExport);
 $('#olExpGo').onclick = runOutlookExport;
 
 window.addEventListener('hashchange', route);
-window.__planner = { S, Store, Cal, CanvasDoc, srSet, SR_LAYOUTS, pdfBlob, inkOf, sitrepData, sitrepText, sitrepPDF, dayPic, boxPic, evPic, emojiCode, openCalendar, createCalendar, deleteCalendar, bgLook, washed, dayBox, pRange, pLabel, pYearOf, pHolidays, buildPDF, render, planPages, readExport, writeExport, updateExportUI, holidays, expandAll, eventsOn, yearConflicts, buildICS: (l, h) => buildICS(l, h), parseICS };
+window.__planner = { S, Store, Cal, typeEvents, CanvasDoc, srSet, SR_LAYOUTS, pdfBlob, inkOf, sitrepData, sitrepText, sitrepPDF, dayPic, boxPic, evPic, emojiCode, openCalendar, createCalendar, deleteCalendar, bgLook, washed, dayBox, pRange, pLabel, pYearOf, pHolidays, buildPDF, render, planPages, readExport, writeExport, updateExportUI, holidays, expandAll, eventsOn, yearConflicts, buildICS: (l, h) => buildICS(l, h), parseICS };
 initStore().then(() => { syncSettingsUI(); applyPrefs(); });
 updateCalUI(); syncSettingsUI(); applyPrefs(); route();
 })();
