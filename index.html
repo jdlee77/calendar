@@ -1201,6 +1201,8 @@ function seriesDates(e, fromKey, toKey) {
      emojiCode(text) → code | ''                   the picture code for a typed or pasted emoji */
 const PIC_CDN = 'https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.1.0/assets/svg/';
 const PIC_CREDIT = 'Day pictures: Twemoji by Twitter, Inc. and contributors, CC BY 4.0';
+// day box titles in print shrink to fit, in steps, down to this share of their size (and never below FLOOR points)
+const DAY_TEXT_MIN = .5, DAY_TEXT_STEP = .05, DAY_TEXT_FLOOR = 3;
 // the planner's web address, printed at the start of each PDF page's credit line
 const SITE_URL = 'jdlee77.github.io/calendar', FOOT_PT = 10, FOOT_MIN_PT = 6;
 const PIC_PX = 384, PIC_T = 60; // PNG size for print; default transparency in %
@@ -3300,19 +3302,42 @@ function buildPDF(o, view) {
     doc.text(String(d), cx + pd, cy + pd + c.numSz * .8);
     if (c.showEv && list.length) {
       doc.setFont('helvetica', 'normal'); doc.setFontSize(c.evSz);
-      // spare room in the box goes to long titles (up to 3 lines each) instead of cutting them off
-      let spare = box.spare;
+      // Long titles wrap onto as many lines as the box has room for. When the day's titles don't all fit, they shrink
+      // together, a step at a time, down to DAY_TEXT_MIN of their size; only past that is a title cut short with "...".
+      const items = box.shown.map(e => ({ e, z0: c.evSz * sizeK(e), bold: sizeOf(e) === 1,
+        txt: pdfText((c.times && !e.allDay && e.start && !e.dayIdx ? fmtTime(e.start) + ' ' : '') + e.title) }));
+      const avail = box.spare + items.reduce((a, it) => a + it.z0 * 1.2, 0) + .01;
+      const wrapAt = k => items.map(it => {
+        const z = Math.max(DAY_TEXT_FLOOR, it.z0 * k), textW = cw - 2 * pd - z;
+        doc.setFontSize(z); doc.setFont('helvetica', it.bold ? 'bold' : 'normal');
+        return { e: it.e, z, lh: z * 1.2, textW, lines: doc.splitTextToSize(it.txt, textW) };
+      });
+      // at a size, each title keeps the lines the room allows, the last ending in "..." when cut. cost: letters cut off
+      // count most, then words broken across lines (a word wider than the box is split): the largest size costing
+      // nothing wins, else the cheapest
+      const fitAt = k => {
+        const rows = wrapAt(k);
+        // the box's last line needs no gap below it
+        let spare = avail + (rows.length ? rows[rows.length - 1].z * .2 : 0) - rows.reduce((a, r) => a + r.lh, 0), lost = 0;
+        for (const r of rows) {
+          const per = Math.max(1, 1 + Math.floor(spare / r.lh + 1e-6));
+          if (r.lines.length > per) {
+            const all = r.lines.join(' ').length;
+            doc.setFontSize(r.z); doc.setFont('helvetica', sizeOf(r.e) === 1 ? 'bold' : 'normal');
+            r.lines = [...r.lines.slice(0, per - 1), fit(r.lines.slice(per - 1).join(' '), r.textW)];
+            lost += all - r.lines.join(' ').replace(/\.\.\.$/, '').length;
+          }
+          spare -= (r.lines.length - 1) * r.lh;
+        }
+        const broken = rows.reduce((a, r, i) => a + (r.lines.map(l => l.trim()).join(' ') === items[i].txt.trim().replace(/\s+/g, ' ') ? 0 : 1), 0);
+        return { rows, lost: lost * 10 + broken };
+      };
+      // the largest size that shows every title in full; if none does, the one that cuts the least (larger on a tie)
+      let best = fitAt(1);
+      for (let k = 1 - DAY_TEXT_STEP; best.lost && k >= DAY_TEXT_MIN - 1e-9; k -= DAY_TEXT_STEP) { const t = fitAt(k); if (t.lost < best.lost) best = t; }
+      const rows = best.rows;
       const blocks = { top: [], middle: [], bottom: [] };
-      for (const e of box.shown) {
-        const z = c.evSz * sizeK(e), lh = z * 1.2, textW = cw - 2 * pd - z;
-        doc.setFontSize(z); doc.setFont('helvetica', sizeOf(e) === 1 ? 'bold' : 'normal');
-        const txt = pdfText((c.times && !e.allDay && e.start && !e.dayIdx ? fmtTime(e.start) + ' ' : '') + e.title);
-        let lines = doc.splitTextToSize(txt, textW);
-        const per = Math.max(1, Math.min(3, 1 + Math.floor(spare / lh)));
-        if (lines.length > per) lines = [...lines.slice(0, per - 1), fit(lines.slice(per - 1).join(' '), textW)];
-        spare -= (lines.length - 1) * lh;
-        blocks[posOf(e)].push({ e, z, lines, h: lines.length * lh, lh });
-      }
+      for (const { e, z, lh, lines } of rows) blocks[posOf(e)].push({ e, z, lines, h: lines.length * lh, lh });
       if (box.more) blocks[box.more.group].push({ more: `+${box.more.count} more`, z: c.evSz, h: moreH, lh: moreH });
       const hOf = b => b.reduce((a, x) => a + x.h, 0), hT = hOf(blocks.top), hM = hOf(blocks.middle), hB = hOf(blocks.bottom);
       const draw = (items, ty) => { for (const it of items) {
