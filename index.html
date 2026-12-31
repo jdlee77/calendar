@@ -160,8 +160,10 @@ button{cursor:pointer}
 #yearView.hasbg .cell{background:transparent}
 #yearView.hasbg .cell.we{background:color-mix(in srgb,var(--weekend) 60%,transparent)}
 #yearView.hasbg .cell.pad{border-color:transparent}
-.bgcredit{margin:10px 0 0;font-size:11px;color:var(--muted);text-align:right}
-.bgcredit a{color:inherit}
+.credits{margin:10px 0 0;font-size:10pt;line-height:1.3;color:var(--muted);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.credits a{color:inherit}
+.credits span[hidden]{display:none}
+.credits span:not([hidden]) ~ span:not([hidden])::before{content:" · "}
 .bgnow{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--muted)}
 .bgnow img{width:96px;height:64px;object-fit:cover;border-radius:6px;border:1px solid var(--line);flex:none}
 .bggrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
@@ -444,7 +446,7 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
 
   <div class="legend" id="legend" aria-label="Shading key"></div>
   <div class="alert" id="yearAlert" hidden role="status"></div>
-  <main id="yearView" class="sheet"><div class="year" id="yearGrid"></div><p class="bgcredit" id="bgCreditView" hidden></p><p class="bgcredit" id="picCreditView" hidden></p></main>
+  <main id="yearView" class="sheet"><div class="year" id="yearGrid"></div><p class="credits" id="creditsView"><span id="picCreditView" hidden></span><span id="bgCreditView" hidden></span></p></main>
 
   <main id="commandView" class="cc" hidden>
     <div class="cchead">
@@ -1201,6 +1203,8 @@ const PIC_CDN = 'https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.1.0/assets/svg/'
 const PIC_CREDIT = 'Day pictures: Twemoji by Twitter, Inc. and contributors, CC BY 4.0';
 // day box titles in print shrink to fit, in steps, down to this share of their size (and never below FLOOR points)
 const DAY_TEXT_MIN = .5, DAY_TEXT_STEP = .05, DAY_TEXT_FLOOR = 3;
+// the planner's web address, printed at the start of each PDF page's credit line
+const SITE_URL = 'jdlee77.github.io/calendar', FOOT_PT = 10, FOOT_MIN_PT = 6;
 const PIC_PX = 384, PIC_T = 60; // PNG size for print; default transparency in %
 const picURL = c => PIC_CDN + c + '.svg';
 const picOK = c => typeof c === 'string' && /^[0-9a-f]{2,6}(-[0-9a-f]{2,6}){0,7}$/.test(c);
@@ -3378,21 +3382,33 @@ function buildPDF(o, view) {
 
   // the calendar background: a color, or a picture cropped to fill the page, under a white wash
   const BG = o.bg !== false ? bgForPrint(o.gray) : null;
-  // a page that showed a day picture credits the picture set at its foot
-  let picsDrawn = false;
-  function picCredit() {
-    if (!picsDrawn) return; picsDrawn = false;
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(Math.max(5, 6 * s)); T(MUT); doc.text(PIC_CREDIT, M, h - Math.max(6, M * .35));
+  // every page ends with one small line in the bottom margin: the planner's web address, then the credits for what the
+  // page shows (the day pictures, the background picture). It is 10 pt, smaller only when a long credit wouldn't fit.
+  let picsDrawn = false, bgDrawn = false;
+  function footer() {
+    const parts = [SITE_URL, picsDrawn ? PIC_CREDIT : '', bgDrawn && BG?.credit ? pdfText(BG.credit) : ''].filter(Boolean);
+    picsDrawn = bgDrawn = false;
+    const W = w - 2 * M, sep = '  ·  ';
+    doc.setFont('helvetica', 'normal'); T(MUT);
+    let z = FOOT_PT, line = parts.join(sep);
+    doc.setFontSize(z);
+    if (doc.getTextWidth(line) > W) { z = Math.max(FOOT_MIN_PT, z * W / doc.getTextWidth(line)); doc.setFontSize(z); }
+    // still too long at the smallest size: shorten the background credit, which comes last
+    while (doc.getTextWidth(line) > W && line.length > SITE_URL.length + 4) line = line.slice(0, -4) + '...';
+    // centred in the bottom margin, but never below the paper's edge
+    const base = h - Math.max(M / 2 - z * .36, z * .3);
+    doc.text(line, M, base);
+    doc.link?.(M, base - z * .75, doc.getTextWidth(SITE_URL), z, { url: 'https://' + SITE_URL + '/' });
   }
   function paintBg() {
     if (!BG) return;
+    bgDrawn = true;
     if (BG.kind === 'color') { F(washed(BG.rgb, BG.fade)); doc.rect(0, 0, w, h, 'F'); }
     else {
       const k = Math.max(w / BG.w, h / BG.h), iw = BG.w * k, ih = BG.h * k;
       doc.addImage(BG.src, 'JPEG', (w - iw) / 2, (h - ih) / 2, iw, ih, BG.alias, 'FAST');
       if (BG.fade > 0) { doc.setGState(new doc.GState({ opacity: BG.fade })); F(WHITE); doc.rect(0, 0, w, h, 'F'); doc.setGState(new doc.GState({ opacity: 1 })); }
     }
-    if (BG.credit) { doc.setFont('helvetica', 'normal'); doc.setFontSize(Math.max(5, 6 * s)); T(MUT); doc.text(pdfText(BG.credit), w - M, h - Math.max(6, M * .35), { align: 'right' }); }
   }
   function yearPageDraw() {
     paintBg();
@@ -3430,7 +3446,7 @@ function buildPDF(o, view) {
       const th = titleSz * 1.2;
       monthGrid(x0, y0 + th, mw, mh - th, m, { bandH, dowSz, longDow: true, ratios: YEAR_RATIOS, times: false, showEv: o.evTitles, lw: Math.max(.4, .5 * s), fallback: monthPage[m] });
     }
-    picCredit();
+    footer();
   }
 
   function monthPageDraw(m) {
@@ -3451,7 +3467,7 @@ function buildPDF(o, view) {
     label('NOTES', L, ny2);
     D(LINE); doc.setLineWidth(.5 * s);
     for (let ly = ny2 + 20 * s; ly <= bottom + .5; ly += 20 * s) doc.line(L, ly, R, ly);
-    picCredit();
+    footer();
   }
 
   function dayPageDraw(k) {
@@ -3497,6 +3513,7 @@ function buildPDF(o, view) {
     cy = Math.max(cy, my + 14 * s + 6 * mch + 8 * s);
     D(INK); doc.setLineWidth(1.2 * s); doc.line(L, cy, R, cy); cy += 20 * s;
     (o.dayLayout === 'hourly' ? hourlyBody : agendaBody)(k, cy, L, R);
+    footer();
   }
 
   function agendaBody(k, cy, L, R) {
@@ -5013,7 +5030,7 @@ $('#olExport').addEventListener('change', updateOutlookExport);
 $('#olExpGo').onclick = runOutlookExport;
 
 window.addEventListener('hashchange', route);
-window.__planner = { S, Store, Cal, typeEvents, CanvasDoc, srSet, SR_LAYOUTS, pdfBlob, inkOf, sitrepData, sitrepText, sitrepPDF, dayPic, boxPic, evPic, emojiCode, openCalendar, createCalendar, deleteCalendar, bgLook, washed, dayBox, pRange, pLabel, pYearOf, pHolidays, buildPDF, render, planPages, readExport, writeExport, updateExportUI, holidays, expandAll, eventsOn, yearConflicts, buildICS: (l, h) => buildICS(l, h), parseICS };
+window.__planner = { S, Store, Cal, SITE_URL, typeEvents, CanvasDoc, srSet, SR_LAYOUTS, pdfBlob, inkOf, sitrepData, sitrepText, sitrepPDF, dayPic, boxPic, evPic, emojiCode, openCalendar, createCalendar, deleteCalendar, bgLook, washed, dayBox, pRange, pLabel, pYearOf, pHolidays, buildPDF, render, planPages, readExport, writeExport, updateExportUI, holidays, expandAll, eventsOn, yearConflicts, buildICS: (l, h) => buildICS(l, h), parseICS };
 initStore().then(() => { syncSettingsUI(); applyPrefs(); });
 updateCalUI(); syncSettingsUI(); applyPrefs(); route();
 })();
