@@ -443,6 +443,7 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
           <label class="field"><span>Period</span><select id="srPeriod">
             <option value="d7">Next 7 days</option><option value="d14">Next 14 days</option><option value="d30">Next 30 days</option>
             <option value="mThis">This month</option><option value="mNext">Next month</option><option value="year">This planner year</option><option value="custom">Choose dates…</option></select></label>
+          <label class="field"><span>PDF layout</span><select id="srLayout"></select></label>
           <label class="field" id="srFromW" hidden><span>From</span><input type="date" id="srFrom"></label>
           <label class="field" id="srToW" hidden><span>Through</span><input type="date" id="srTo"></label>
           <div class="field"><span class="lbl">Include</span><div class="inline">
@@ -794,6 +795,7 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
   <aside class="drawer" role="dialog" aria-labelledby="srxH">
     <header><h2 id="srxH">Sitrep PDF</h2><button class="btn ghost icon close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></header>
     <p class="srsum" id="srxSum" style="margin:0"></p>
+    <div class="field"><span class="lbl">Layout</span><div class="presets" id="srxLayouts"></div></div>
     <label class="field"><span>Paper size</span><select id="srPaper"><option value="letter">Letter, 8.5 × 11 in</option><option value="a4">A4, 210 × 297 mm</option><option value="legal">Legal, 8.5 × 14 in</option></select></label>
     <p class="note" style="margin:0">The period, the event types and what’s included come from the Sitrep panel; close this to change them.</p>
     <p class="msg" id="srMsg" role="status"></p>
@@ -1816,7 +1818,7 @@ function renderLists(D) {
    An event is listed once, on its first day in the period (an event that began earlier is marked as continuing).
    Its choices (period, dates, what to include, types left out, paper) are remembered in this browser. */
 const SR_KEY = 'yearplanner.sitrep';
-const SR = (() => { try { return { period: 'd7', loc: true, notes: true, hol: true, off: [], paper: 'letter', ...JSON.parse(localStorage.getItem(SR_KEY) || '{}') }; } catch { return { period: 'd7', loc: true, notes: true, hol: true, off: [], paper: 'letter' }; } })();
+const SR = (() => { try { return { period: 'd7', loc: true, notes: true, hol: true, off: [], paper: 'letter', layout: 'compact', ...JSON.parse(localStorage.getItem(SR_KEY) || '{}') }; } catch { return { period: 'd7', loc: true, notes: true, hol: true, off: [], paper: 'letter', layout: 'compact' }; } })();
 const saveSR = () => { try { localStorage.setItem(SR_KEY, JSON.stringify(SR)); } catch {} };
 function sitrepRange() {
   const t = new Date(), today = fmt(t), first = m => key(t.getFullYear(), t.getMonth() + m, 1);
@@ -1868,6 +1870,11 @@ function renderSitrep() {
   const D = sitrepData();
   if (SR.period === 'custom') { $('#srFrom').value = D.from; $('#srTo').value = D.to; }
   $('#srLoc').checked = SR.loc; $('#srNotes').checked = SR.notes; $('#srHol').checked = SR.hol; $('#srPaper').value = SR.paper;
+  if (!$('#srLayout').options.length) {
+    $('#srLayout').innerHTML = Object.entries(SR_LAYOUTS).map(([k, l]) => `<option value="${k}">${esc(l.name)}</option>`).join('');
+    $('#srxLayouts').innerHTML = Object.entries(SR_LAYOUTS).map(([k, l]) => `<label class="preset"><input type="radio" name="srxLayout" value="${k}"><span><b>${esc(l.name)}</b><small>${esc(l.note)}</small></span></label>`).join('');
+  }
+  $('#srLayout').value = srLayout(SR.layout); setRadio('srxLayout', srLayout(SR.layout));
   $('#srxSum').innerHTML = `<b>${esc(srPeriodText(D.from, D.to))}</b> · ${esc(srSummary(D))}`; sitrepPreview.queue();
   $('#srTypes').innerHTML = D.types.length > 1 ? D.types.map(t => `<label><input type="checkbox" data-sr-type="${esc(t.id)}" ${SR.off.includes(t.id) ? '' : 'checked'}><i style="--c:${t.color}"></i>${esc(t.name)}</label>`).join('') : '';
   $('#srSum').innerHTML = `<b>${esc(srPeriodText(D.from, D.to))}</b> · ${esc(srSummary(D))}`;
@@ -1895,79 +1902,265 @@ function sitrepText(D) {
   }
   return L.join('\n').trim() + '\n';
 }
-// The report as a PDF, compact: a short heading, then each day as a block with the date in a narrow left column and its
-// events beside it, one line each where they fit (time, title, then type · location · flags), notes in small type under
-// the title. A day is kept on one page when it fits. A running footer gives the period and page numbers.
-// view: { canvas, scale, dx, dy, page } draws one page onto a canvas instead (the preview); the result's page count is the same.
+// The report as a PDF, in one of four layouts. Every layout shares the heading, page breaks and running footer:
+//   compact  one line per event where it fits, the date in a narrow left column (portrait)
+//   agenda   a heading bar per day, then each event with its details and notes in full (portrait)
+//   table    a run sheet: a ruled table of Date, Time, Event, Type, Location and Notes, its header on every page (landscape)
+//   week     a week grid: each week a row of seven day columns with their events (landscape)
+// All text is wrapped (overlong words broken) and cut with "…" to fit its column, so nothing runs off the page or into
+// other text. view: { canvas, scale, dx, dy, page } draws one page onto a canvas instead (the preview), or view.doc
+// lays out onto a given stand-in (tests); the page count is the same either way.
 const SR_PAPER = { letter: [612, 792], a4: [595.28, 841.89], legal: [612, 1008] };
-function sitrepPDF(D, paper, view) {
-  const [pw, ph] = SR_PAPER[paper] || SR_PAPER.letter;
-  const doc = view ? new CanvasDoc(view.canvas, view.scale, view.dx, view.dy, view.page) : new window.jspdf.jsPDF({ unit: 'pt', format: [pw, ph], orientation: 'portrait', compress: true });
-  const M = 36, bottom = ph - M - 12, dateW = 82, timeW = 64, tx = M + dateW + timeW + 8, textW = pw - M - tx;
-  const ACC = [43, 92, 138], INK = [27, 37, 50], MUT = [100, 112, 128], LINE = [214, 220, 228], WARN = [138, 83, 0];
+const SR_LAYOUTS = {
+  compact: { name: 'Compact list', land: false, note: 'One line per event where it fits. The fewest pages.' },
+  agenda: { name: 'Daily agenda', land: false, note: 'A heading for each day, then each event with its details and full notes.' },
+  table: { name: 'Run sheet', land: true, note: 'A ruled table: date, time, event, type, location, notes. Prints landscape.' },
+  week: { name: 'Week grid', land: true, note: 'Seven day columns per week, for the rhythm of the weeks. Prints landscape.' },
+};
+const srLayout = l => SR_LAYOUTS[l] ? l : 'compact';
+const srPage = (paper, layout) => { const [a, b] = SR_PAPER[paper] || SR_PAPER.letter; return SR_LAYOUTS[srLayout(layout)].land ? [b, a] : [a, b]; };
+function sitrepPDF(D, paper, view, layout = SR.layout) {
+  const L = srLayout(layout), [pw, ph] = srPage(paper, L), land = pw > ph;
+  const doc = view?.doc || (view ? new CanvasDoc(view.canvas, view.scale, view.dx, view.dy, view.page)
+    : new window.jspdf.jsPDF({ unit: 'pt', format: [pw, ph], orientation: land ? 'landscape' : 'portrait', compress: true }));
+  const M = 36, W = pw - 2 * M, bottom = ph - M - 12;
+  const ACC = [43, 92, 138], INK = [27, 37, 50], MUT = [100, 112, 128], LINE = [214, 220, 228], DAY = [236, 241, 247], WARN = [138, 83, 0], ZEBRA = [247, 249, 251], HOLBG = mixWhite(S.prefs.holColor, .18);
   const T = c => doc.setTextColor(...c), F = c => doc.setFillColor(...c), font = (st, z) => { doc.setFont('helvetica', st); doc.setFontSize(z); };
-  const TITLE = 9, META = 7.8, NOTE = 7.6, LH_T = 10.6, LH_M = 9.2, LH_N = 9;
-  let y = M;
+  // text cut to lines that fit w (in the current font), at most max lines, the last ending in "…" when cut short
+  function wrap(text, w, max = Infinity) {
+    const out = [];
+    for (const ln of doc.splitTextToSize(pdfText(text), w)) {
+      let rest = ln;
+      while (doc.getTextWidth(rest) > w && rest.length > 1) { // a word too long for the column: break it
+        let n = rest.length; while (n > 1 && doc.getTextWidth(rest.slice(0, n)) > w) n--;
+        out.push(rest.slice(0, n)); rest = rest.slice(n);
+      }
+      out.push(rest);
+    }
+    if (out.length > max) { out.length = max; let last = out[max - 1]; while (last && doc.getTextWidth(last + '...') > w) last = last.slice(0, -1); out[max - 1] = last + '...'; }
+    return out.length ? out : [''];
+  }
+  const one = (text, w) => wrap(text, w, 1)[0];
+  let y = M, afterBreak = null;
   const timed = D.days.some(d => d.items.some(o => !o.allDay));
   function head(cont) {
-    font('bold', cont ? 9 : 14); T(INK); doc.text(pdfText(srTitle()) + (cont ? ' · sitrep (continued)' : ''), M, y + (cont ? 8 : 12));
-    font('bold', 7.5); T(ACC); doc.setCharSpace(1.6); doc.text('SITREP', pw - M, y + (cont ? 8 : 12), { align: 'right' }); doc.setCharSpace(0);
+    const tz = cont ? 9 : 14;
+    font('bold', 7.5); doc.setCharSpace(1.6); const lw = doc.getTextWidth('SITREP') + 10; T(ACC); doc.text('SITREP', pw - M, y + (cont ? 8 : 12), { align: 'right' }); doc.setCharSpace(0);
+    font('bold', tz); T(INK); doc.text(one(srTitle() + (cont ? ' · sitrep (continued)' : ''), W - lw - 8), M, y + (cont ? 8 : 12));
     y += cont ? 13 : 24;
     if (!cont) {
       font('normal', 8.5); T(INK);
-      doc.text(pdfText(`${srPeriodText(D.from, D.to)}  ·  Prepared ${fmtDayLong(fmt(new Date()))}, ${fmtTime(hhmm(new Date()))}${Cal.list.length > 1 ? `  ·  ${Cal.current.name}` : ''}${timed ? `  ·  Times in ${tzName(displayTz())} time` : ''}`), M, y);
-      font('bold', 8.5); T(D.onHol ? WARN : INK); doc.text(pdfText(srSummary(D).replace('⚠ ', '')), M, y + 11); y += 17;
+      const info = wrap(`${srPeriodText(D.from, D.to)}  ·  Prepared ${fmtDayLong(fmt(new Date()))}, ${fmtTime(hhmm(new Date()))}${Cal.list.length > 1 ? `  ·  ${Cal.current.name}` : ''}${timed ? `  ·  Times in ${tzName(displayTz())} time` : ''}`, W, 2);
+      info.forEach((ln, i) => doc.text(ln, M, y + i * 10.5)); y += (info.length - 1) * 10.5;
+      font('bold', 8.5); T(D.onHol ? WARN : INK); doc.text(one(srSummary(D).replace('⚠ ', ''), W), M, y + 11); y += 17;
     }
     doc.setDrawColor(...INK); doc.setLineWidth(cont ? .5 : 1); doc.line(M, y, pw - M, y); y += 11;
   }
-  const newPage = () => { doc.addPage([pw, ph], 'portrait'); y = M; head(true); };
-  // one event's lines: title (with details on the same line when they fit), then details, then notes
-  function rows(o, k) {
-    const f = srFacts(o, k), meta = [f.type, f.loc, ...f.flags].filter(Boolean).join(' · '), title = pdfText((f.warn ? '! ' : '') + o.title);
-    font('bold', TITLE); const tw = doc.getTextWidth(title);
-    font('normal', META); const mw = meta ? doc.getTextWidth('   ' + pdfText(meta)) : 0;
-    let tl, ml = [];
-    if (meta && tw + mw <= textW) tl = [title];
-    else { font('bold', TITLE); tl = doc.splitTextToSize(title, textW); font('normal', META); ml = meta ? doc.splitTextToSize(pdfText(meta), textW) : []; }
-    font('normal', NOTE); const nl = f.notes ? doc.splitTextToSize(pdfText(f.notes), textW).slice(0, 3) : [];
-    font('normal', 8); const wl = doc.splitTextToSize(pdfText(f.when), timeW).slice(0, 2); // the time column can take two lines
-    const textH = tl.length * LH_T + ml.length * LH_M + nl.length * LH_N;
-    return { o, f, meta, inline: !!meta && !ml.length, tl, ml, nl, wl, pad: Math.max(0, (wl.length - 1) * 8.6 + LH_T - textH), h: Math.max(textH, (wl.length - 1) * 8.6 + LH_T) + 3 };
-  }
-  const dayLabel = (d, cont) => { font('bold', 8.6); T(INK); doc.text(pdfText(fmtDay(d.k) + (cont ? ' (cont.)' : '')), M, y); };
-  head(false);
-  if (!D.days.length) { font('normal', 10); T(MUT); doc.text('No events in this period.', M, y + 4); }
-  for (const d of D.days) {
-    // a holiday is the day's first line, in the events column
-    const list = d.items.map(o => rows(o, d.k)), holH = d.holiday ? LH_T + 2 : 0;
-    const blockH = holH + (list.reduce((a, r) => a + r.h, 0) || (holH ? 0 : LH_T)) + 4;
-    // keep a day together when it fits on a page; a longer day runs on, its date repeated
-    if (y + Math.min(blockH, (list[0]?.h || LH_T) + 4) > bottom || (blockH <= bottom - M - 30 && y + blockH > bottom)) newPage();
-    dayLabel(d, false);
-    if (d.holiday) { font('normal', 8); T(MUT); doc.text('Holiday', M + dateW, y); font('bold', TITLE); T(ACC); doc.text(pdfText(d.holiday.name), tx, y); y += holH; }
-    else if (!list.length) { font('normal', 8); T(MUT); doc.text('No events', tx, y); y += LH_T; }
-    for (const r of list) {
-      if (y + r.h > bottom) { newPage(); dayLabel(d, true); }
-      const { o, f } = r;
-      font('normal', 8); T(MUT); r.wl.forEach((ln, i) => doc.text(ln, M + dateW, y + i * 8.6));
-      F(hexRgb(evColor(o))); doc.rect(tx - 7, y - 5.6, 4, 4, 'F');
-      font('bold', TITLE); T(f.warn ? WARN : INK);
-      r.tl.forEach((ln, i) => doc.text(ln, tx, y + i * LH_T));
-      if (r.inline) { const w = doc.getTextWidth(r.tl[0]); font('normal', META); T(MUT); doc.text('   ' + pdfText(r.meta), tx + w, y); }
-      y += r.tl.length * LH_T;
-      font('normal', META); T(MUT); r.ml.forEach(ln => { doc.text(ln, tx, y - 1); y += LH_M; });
-      font('normal', NOTE); T(INK); r.nl.forEach(ln => { doc.text(ln, tx, y - 1); y += LH_N; });
-      y += 3 + r.pad;
+  const newPage = () => { doc.addPage([pw, ph], land ? 'landscape' : 'portrait'); y = M; head(true); afterBreak?.(); };
+  const metaOf = f => [f.type, f.loc, ...f.flags].filter(Boolean).join(' · ');
+
+  // ---- compact ----
+  function compact() {
+    const dateW = 82, timeW = 64, tx = M + dateW + timeW + 8, textW = pw - M - tx;
+    const TITLE = 9, META = 7.8, NOTE = 7.6, LH_T = 10.6, LH_M = 9.2, LH_N = 9;
+    function rows(o, k) {
+      const f = srFacts(o, k), meta = metaOf(f), title = (f.warn ? '! ' : '') + o.title;
+      font('bold', TITLE); const tw = doc.getTextWidth(pdfText(title));
+      font('normal', META); const mw = meta ? doc.getTextWidth('   ' + pdfText(meta)) : 0;
+      let tl, ml = [];
+      if (meta && tw + mw <= textW) { font('bold', TITLE); tl = wrap(title, textW, 1); }
+      else { font('bold', TITLE); tl = wrap(title, textW, 4); font('normal', META); ml = meta ? wrap(meta, textW, 3) : []; }
+      font('normal', NOTE); const nl = f.notes ? wrap(f.notes, textW, 3) : [];
+      font('normal', 8); const wl = wrap(f.when, timeW - 2, 2);
+      const textH = tl.length * LH_T + ml.length * LH_M + nl.length * LH_N;
+      return { o, f, meta, inline: !!meta && !ml.length, tl, ml, nl, wl, pad: Math.max(0, (wl.length - 1) * 8.6 + LH_T - textH), h: Math.max(textH, (wl.length - 1) * 8.6 + LH_T) + 3 };
     }
-    y += 2;
-    doc.setDrawColor(...LINE); doc.setLineWidth(.4); doc.line(M, y - 7, pw - M, y - 7);
-    y += 4;
+    const dayLabel = (d, cont) => { font('bold', 8.6); T(INK); doc.text(one(fmtDay(d.k) + (cont ? ' (cont.)' : ''), dateW - 6), M, y); };
+    for (const d of D.days) {
+      const list = d.items.map(o => rows(o, d.k)), holH = d.holiday ? LH_T + 2 : 0;
+      const blockH = holH + (list.reduce((a, r) => a + r.h, 0) || (holH ? 0 : LH_T)) + 4;
+      // keep a day together when it fits on a page; a longer day runs on, its date repeated
+      if (y + Math.min(blockH, (list[0]?.h || LH_T) + holH + 4) > bottom || (blockH <= bottom - M - 30 && y + blockH > bottom)) newPage();
+      dayLabel(d, false);
+      if (d.holiday) { font('normal', 8); T(MUT); doc.text('Holiday', M + dateW, y); font('bold', TITLE); T(ACC); doc.text(one(d.holiday.name, textW), tx, y); y += holH; }
+      else if (!list.length) { font('normal', 8); T(MUT); doc.text('No events', tx, y); y += LH_T; }
+      for (const r of list) {
+        if (y + r.h > bottom) { newPage(); dayLabel(d, true); }
+        const { o, f } = r;
+        font('normal', 8); T(MUT); r.wl.forEach((ln, i) => doc.text(ln, M + dateW, y + i * 8.6));
+        F(hexRgb(evColor(o))); doc.rect(tx - 7, y - 5.6, 4, 4, 'F');
+        font('bold', TITLE); T(f.warn ? WARN : INK);
+        r.tl.forEach((ln, i) => doc.text(ln, tx, y + i * LH_T));
+        if (r.inline) { const w = doc.getTextWidth(r.tl[0]); font('normal', META); T(MUT); doc.text('   ' + pdfText(r.meta), tx + w, y); }
+        y += r.tl.length * LH_T;
+        font('normal', META); T(MUT); r.ml.forEach(ln => { doc.text(ln, tx, y - 1); y += LH_M; });
+        font('normal', NOTE); T(INK); r.nl.forEach(ln => { doc.text(ln, tx, y - 1); y += LH_N; });
+        y += 3 + r.pad;
+      }
+      y += 2;
+      doc.setDrawColor(...LINE); doc.setLineWidth(.4); doc.line(M, y - 7, pw - M, y - 7);
+      y += 4;
+    }
   }
+
+  // ---- agenda ----
+  function agenda() {
+    const timeW = 92, tx = M + timeW + 8, textW = pw - M - tx;
+    const bar = (d, cont) => {
+      F(DAY); doc.rect(M, y - 11, W, 17, 'F');
+      font('bold', 9); const hol = d.holiday && !cont ? one(d.holiday.name, W * .45) : '', hw = hol ? doc.getTextWidth(hol) + 12 : 0;
+      font('bold', 10.5); T(INK); doc.text(one(fmtDayLong(d.k) + (cont ? ' (continued)' : ''), W - 12 - hw), M + 6, y + 1);
+      if (hol) { font('bold', 9); T(ACC); doc.text(hol, pw - M - 6, y + 1, { align: 'right' }); }
+      y += 18;
+    };
+    for (const d of D.days) {
+      if (y + 50 > bottom) newPage();
+      bar(d, false);
+      if (!d.items.length) { font('normal', 9.5); T(MUT); doc.text(d.holiday ? 'Holiday, no events' : 'No events', tx, y); y += 16; continue; }
+      for (const o of d.items) {
+        const f = srFacts(o, d.k), meta = metaOf(f);
+        font('bold', 10.5); const tl = wrap((f.warn ? '! ' : '') + o.title, textW, 4);
+        font('normal', 8.8); const ml = meta ? wrap(meta, textW, 4) : [];
+        const nl = f.notes ? wrap(f.notes, textW, 12) : [];
+        font('normal', 9.5); const wl = wrap(f.when, timeW - 6, 3);
+        const h = Math.max(tl.length * 13 + ml.length * 11 + nl.length * 11, wl.length * 11) + 8;
+        if (y + h > bottom) { newPage(); bar(d, true); }
+        const top = y;
+        font('normal', 9.5); T(MUT); wl.forEach((ln, i) => doc.text(ln, M + 2, y + i * 11));
+        F(hexRgb(evColor(o))); doc.rect(tx - 10, y - 7.5, 4, 8, 'F');
+        font('bold', 10.5); T(f.warn ? WARN : INK); tl.forEach(ln => { doc.text(ln, tx, y); y += 13; });
+        font('normal', 8.8); T(MUT); ml.forEach(ln => { doc.text(ln, tx, y - 1); y += 11; });
+        T(INK); nl.forEach(ln => { doc.text(ln, tx, y - 1); y += 11; });
+        y = Math.max(y, top + wl.length * 11);
+        doc.setDrawColor(...LINE); doc.setLineWidth(.4); doc.line(tx, y - 4, pw - M, y - 4);
+        y += 6;
+      }
+      y += 4;
+    }
+  }
+
+  // ---- table (run sheet) ----
+  function table() {
+    const fixed = { date: 66, time: 68, type: 84 }, rest = W - fixed.date - fixed.time - fixed.type;
+    const cols = [['date', 'DATE', fixed.date], ['time', 'TIME', fixed.time], ['event', 'EVENT', rest * .36], ['type', 'TYPE', fixed.type], ['loc', 'LOCATION', rest * .22], ['notes', 'NOTES', rest * .42]];
+    let x = M; const at = {}; for (const [k, , w] of cols) { at[k] = { x, w }; x += w; }
+    const PAD = 4, Z = 8, LH = 9.6;
+    const headRow = () => {
+      F(ACC); doc.rect(M, y - 9, W, 15, 'F');
+      font('bold', 7.2); T([255, 255, 255]); doc.setCharSpace(.6);
+      for (const [k, label] of cols) doc.text(label, at[k].x + PAD, y + 1);
+      doc.setCharSpace(0); y += 15;
+    };
+    afterBreak = headRow;
+    headRow();
+    let zebra = false;
+    const row = (cells, opts = {}) => {
+      // cells: { key: { lines, font, color } }; a row is as tall as its tallest cell
+      const hOf = () => Math.max(...Object.values(cells).map(c => c.lines.length)) * LH + 5;
+      let h = hOf();
+      if (y + h > bottom) { newPage(); if (opts.onBreak) { opts.onBreak(cells); h = hOf(); } }
+      if (opts.fill || zebra) { F(opts.fill || ZEBRA); doc.rect(M, y - 9, W, h, 'F'); }
+      if (opts.rule) { doc.setDrawColor(...INK); doc.setLineWidth(.7); doc.line(M, y - 9, pw - M, y - 9); }
+      for (const [k, c] of Object.entries(cells)) {
+        font(c.bold ? 'bold' : 'normal', c.z || Z); T(c.color || INK);
+        c.lines.forEach((ln, i) => { if (i === c.subFrom) { font('normal', 7.2); T(MUT); } doc.text(ln, at[k].x + PAD + (c.indent || 0), y + i * LH); });
+        if (c.dot) { F(c.dot); doc.rect(at[k].x + PAD, y - 5.6, 4, 4, 'F'); }
+      }
+      doc.setDrawColor(...LINE); doc.setLineWidth(.35); doc.line(M, y - 9 + h, pw - M, y - 9 + h);
+      y += h; zebra = !zebra;
+    };
+    const cell = (k, text, max, o = {}) => { font(o.bold ? 'bold' : 'normal', o.z || Z); return { lines: text ? wrap(text, at[k].w - 2 * PAD - (o.indent || 0), max) : [''], ...o }; };
+    for (const d of D.days) {
+      let first = true;
+      const dateCell = cont => cell('date', fmtDay(d.k) + (cont ? ' (cont.)' : ''), 2, { bold: true });
+      const again = cells => { cells.date = dateCell(true); };
+      if (d.holiday) { row({ date: dateCell(false), time: cell('time', 'Holiday', 1, { color: MUT }), event: cell('event', d.holiday.name, 2, { bold: true, color: ACC }) }, { fill: HOLBG, rule: true }); first = false; }
+      if (!d.items.length && !d.holiday) { row({ date: dateCell(false), event: cell('event', 'No events', 1, { color: MUT }) }, { rule: true }); continue; }
+      for (const o of d.items) {
+        const f = srFacts(o, d.k);
+        const cells = {
+          date: first ? dateCell(false) : { lines: [''] },
+          time: cell('time', f.when, 3, { color: MUT }),
+          event: (() => { const c = cell('event', (f.warn ? '! ' : '') + o.title, 4, { bold: true, color: f.warn ? WARN : INK }); if (f.flags.length) { font('normal', 7.2); c.subFrom = c.lines.length; c.lines = [...c.lines, ...wrap(f.flags.join(' · '), at.event.w - 2 * PAD, 2)]; } return c; })(),
+          type: f.type ? cell('type', f.type, 2, { indent: 7, dot: hexRgb(evColor(o)) }) : { lines: [''] },
+          loc: cell('loc', f.loc, 3),
+          notes: cell('notes', f.notes, 6, { z: 7.6 }),
+        };
+        row(cells, { rule: first, onBreak: again });
+        first = false;
+      }
+    }
+  }
+
+  // ---- week grid ----
+  function week() {
+    const ws = S.prefs.weekStart || 0, cw = W / 7, PAD = 4, Z = 7.4, LH = 8.8, headH = 24, minBody = 46;
+    const byDay = new Map(D.days.map(d => [d.k, d]));
+    // a multi-day event is listed on its first day in the period; in the grid it also fills its later days
+    const cont = new Map();
+    for (const d of D.days) for (const o of d.items) for (let k = addDays(d.k, 1); k <= o.last && k <= D.to; k = addDays(k, 1)) { if (!cont.has(k)) cont.set(k, []); cont.get(k).push(o); }
+    let start = D.from; while (parse(start).getDay() !== ws) start = addDays(start, -1);
+    const usable = bottom - M - 30 - headH;
+    for (let wk = start; wk <= D.to; wk = addDays(wk, 7)) {
+      const days = Array.from({ length: 7 }, (_, i) => addDays(wk, i));
+      // each column's lines: per event, a bold time line then its title, in the column's width
+      const colLines = days.map(k => {
+        const out = [], items = [...(cont.get(k) || []).map(o => ({ o, more: true })), ...(byDay.get(k)?.items || []).map(o => ({ o }))];
+        for (const { o, more } of items) {
+          const f = srFacts(o, k);
+          font('bold', Z); const tl = wrap(more ? 'Continues' : f.when.split(',')[0], cw - 2 * PAD - 6, 1);
+          font('normal', Z); const nl = wrap((f.warn ? '! ' : '') + o.title, cw - 2 * PAD, 3);
+          out.push({ o, f, tl, nl, h: (tl.length + nl.length) * LH + 3 });
+        }
+        return out;
+      });
+      const holLines = days.map(k => { const d = byDay.get(k); if (!d?.holiday) return []; font('bold', 6.8); return wrap(d.holiday.name, cw - 2 * PAD, 2); });
+      const empty = colLines.every(c => !c.length); // a week with nothing on gets a short row
+      const needed = empty ? 16 : Math.max(minBody, ...colLines.map((c, i) => c.reduce((a, e) => a + e.h, 0) + holLines[i].length * 8 + 6));
+      const body = Math.min(needed, usable);
+      if (y + 5 + headH + body > bottom) newPage();
+      // the week's label, then its frame and day headings, out-of-period days greyed
+      font('bold', 7.5); T(MUT); doc.text(one(`Week of ${fmtDay(wk)}`, W), M, y);
+      const top = y + 5;
+      days.forEach((k, i) => {
+        const x = M + i * cw, out = k < D.from || k > D.to, hol = byDay.get(k)?.holiday;
+        F(out ? ZEBRA : hol ? HOLBG : DAY); doc.rect(x, top, cw, headH, 'F');
+        const dd = parse(k);
+        font('bold', 8); T(out ? MUT : INK); doc.text(one(`${DOW[dd.getDay()]} ${MONTHS[dd.getMonth()].slice(0, 3)} ${dd.getDate()}`, cw - 2 * PAD), x + PAD, top + 10);
+        holLines[i].forEach((ln, j) => { font('bold', 6.8); T(ACC); doc.text(ln, x + PAD, top + 19 + j * 8); });
+      });
+      doc.setDrawColor(...LINE); doc.setLineWidth(.5);
+      doc.rect(M, top, W, headH + body, 'S');
+      for (let i = 1; i < 7; i++) doc.line(M + i * cw, top, M + i * cw, top + headH + body);
+      doc.line(M, top + headH, pw - M, top + headH);
+      // each column's events, with "+N more" when the column is full
+      colLines.forEach((list, i) => {
+        const x = M + i * cw, hl = Math.max(0, holLines[i].length - 1) * 8;
+        let cy = top + headH + 10 + hl, n = 0;
+        const limit = top + headH + body - 4;
+        for (const e of list) {
+          if (cy + e.h - LH > limit - (n < list.length - 1 ? LH : 0)) break;
+          F(hexRgb(evColor(e.o))); doc.rect(x + PAD, cy - 5.4, 4, 4, 'F');
+          font('bold', Z); T(MUT); e.tl.forEach((ln, j) => doc.text(ln, x + PAD + 6, cy + j * LH)); cy += e.tl.length * LH;
+          font('normal', Z); T(e.f.warn ? WARN : INK); e.nl.forEach((ln, j) => doc.text(ln, x + PAD, cy + j * LH)); cy += e.nl.length * LH + 3;
+          n++;
+        }
+        if (n < list.length) { font('bold', 7); T(MUT); doc.text(`+${list.length - n} more`, x + PAD, Math.min(cy, limit)); }
+      });
+      y = top + headH + body + 18;
+    }
+  }
+
+  head(false);
+  if (!D.days.length && L !== 'week') { font('normal', 10); T(MUT); doc.text('No events in this period.', M, y + 4); }
+  else ({ compact, agenda, table, week })[L]();
+  afterBreak = null;
   const n = doc.getNumberOfPages();
   for (let i = 1; i <= n; i++) {
     doc.setPage(i); font('normal', 7); T(MUT);
-    doc.text(pdfText(`${srTitle()} · Sitrep · ${srPeriodText(D.from, D.to)}`), M, ph - M + 8);
-    doc.text(`Page ${i} of ${n}`, pw - M, ph - M + 8, { align: 'right' });
+    const pg = `Page ${i} of ${n}`, pgw = doc.getTextWidth(pg) + 12;
+    doc.text(one(`${srTitle()} · Sitrep · ${SR_LAYOUTS[L].name} · ${srPeriodText(D.from, D.to)}`, W - pgw), M, ph - M + 8);
+    doc.text(pg, pw - M, ph - M + 8, { align: 'right' });
   }
   return doc;
 }
@@ -1975,7 +2168,7 @@ function sitrepPDF(D, paper, view) {
 const sitrepPreview = makePreview('srp', '#srPrev', {
   scrim: '#srExport',
   plan() {
-    const D = sitrepData(), [w, h] = SR_PAPER[SR.paper] || SR_PAPER.letter;
+    const D = sitrepData(), [w, h] = srPage(SR.paper, SR.layout);
     // lay the report out once (on a scratch canvas) to count its pages
     const n = sitrepPDF(D, SR.paper, { canvas: document.createElement('canvas'), scale: .01, page: -1 }).getNumberOfPages();
     return { D, w, h, pages: Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: i ? `Page ${i + 1}` : 'First page' })) };
@@ -1991,6 +2184,8 @@ $('#srLoc').onchange = e => srSet({ loc: e.target.checked });
 $('#srNotes').onchange = e => srSet({ notes: e.target.checked });
 $('#srHol').onchange = e => srSet({ hol: e.target.checked });
 $('#srPaper').onchange = e => srSet({ paper: e.target.value });
+$('#srLayout').onchange = e => srSet({ layout: e.target.value });
+$('#srxLayouts').addEventListener('change', e => { if (e.target.name === 'srxLayout') srSet({ layout: e.target.value }); });
 $('#srTypes').addEventListener('change', e => { const id = e.target.dataset.srType; if (id === undefined) return; srSet({ off: e.target.checked ? SR.off.filter(x => x !== id) : [...SR.off, id] }); });
 $('#srCopy').onclick = async () => {
   const text = sitrepText(sitrepData()), msg = $('#srCopyMsg'); msg.className = 'msg';
@@ -2008,7 +2203,7 @@ $('#srGo').onclick = async () => {
   if (!window.jspdf) { msg.className = 'msg err'; msg.textContent = 'The PDF tool didn’t load. Check your connection and reload the page.'; return; }
   btn.disabled = true;
   try {
-    const D = sitrepData(), doc = sitrepPDF(D, SR.paper), name = `sitrep-${calSlug() ? calSlug() + '-' : ''}${D.from}${D.to !== D.from ? '-to-' + D.to : ''}.pdf`;
+    const D = sitrepData(), doc = sitrepPDF(D, SR.paper), name = `sitrep-${calSlug() ? calSlug() + '-' : ''}${D.from}${D.to !== D.from ? '-to-' + D.to : ''}${srLayout(SR.layout) !== 'compact' ? '-' + srLayout(SR.layout) : ''}.pdf`;
     await saveFile(name, doc.output('blob'));
     msg.textContent = `Saved ${name} (${plural(doc.getNumberOfPages(), 'page')}).`;
   } catch (err) {
@@ -4619,7 +4814,7 @@ $('#olExport').addEventListener('change', updateOutlookExport);
 $('#olExpGo').onclick = runOutlookExport;
 
 window.addEventListener('hashchange', route);
-window.__planner = { S, Store, Cal, CanvasDoc, sitrepData, sitrepText, sitrepPDF, dayPic, boxPic, evPic, emojiCode, openCalendar, createCalendar, deleteCalendar, bgLook, washed, dayBox, pRange, pLabel, pYearOf, pHolidays, buildPDF, render, planPages, readExport, writeExport, updateExportUI, holidays, expandAll, eventsOn, yearConflicts, buildICS: (l, h) => buildICS(l, h), parseICS };
+window.__planner = { S, Store, Cal, CanvasDoc, srSet, SR_LAYOUTS, sitrepData, sitrepText, sitrepPDF, dayPic, boxPic, evPic, emojiCode, openCalendar, createCalendar, deleteCalendar, bgLook, washed, dayBox, pRange, pLabel, pYearOf, pHolidays, buildPDF, render, planPages, readExport, writeExport, updateExportUI, holidays, expandAll, eventsOn, yearConflicts, buildICS: (l, h) => buildICS(l, h), parseICS };
 initStore().then(() => { syncSettingsUI(); applyPrefs(); });
 updateCalUI(); syncSettingsUI(); applyPrefs(); route();
 })();
