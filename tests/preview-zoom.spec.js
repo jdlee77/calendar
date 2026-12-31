@@ -70,11 +70,13 @@ test('scrolling a zoomed page draws the part that comes into view', async ({ pag
   const errors = await openExport(page);
   for (let i = 0; i < 4; i++) await page.click('#xpIn');
   await page.evaluate(() => { const st = document.querySelector('#xpStage'); st.scrollLeft = st.scrollWidth; st.scrollTop = st.scrollHeight; });
-  await expect.poll(async () => { const c = await page.evaluate(() => parseFloat(document.querySelector('#xpCanvas').style.left)); return c; }).toBeGreaterThan(0);
-  const v = await view(page);
-  const canvasLeft = await page.evaluate(() => parseFloat(document.querySelector('#xpCanvas').style.left));
-  // the canvas sits over the scrolled-to part of the page
-  expect(canvasLeft + v.cssW).toBeCloseTo(v.pageW, 0);
+  // the canvas comes to sit over the scrolled-to corner of the page (read in one go, after the repaint)
+  await expect.poll(() => page.evaluate(() => {
+    const cv = document.querySelector('#xpCanvas'), sz = document.querySelector('#xpSizer');
+    const gapX = parseFloat(sz.style.width) - (parseFloat(cv.style.left) + parseFloat(cv.style.width));
+    const gapY = parseFloat(sz.style.height) - (parseFloat(cv.style.top) + parseFloat(cv.style.height));
+    return Math.abs(gapX) < 1 && Math.abs(gapY) < 1 && parseFloat(cv.style.left) > 0;
+  }), { timeout: 10000 }).toBe(true);
   expect(await inked(page)).toBeGreaterThan(0.01);
   expect(errors).toEqual([]);
 });
