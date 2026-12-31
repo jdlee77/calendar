@@ -146,7 +146,7 @@ _Avoid_: address, venue
 ## Look
 
 **Day picture**
-: A picture on one date's day box, from the open-source Twemoji set, such as a cake on a birthday. It sits over the calendar background and the box's shading and under its text, on the year view and on PDF year and month pages, with its own transparency (60% unless changed, at most 90%). It can be on one date, or on the same month and day every year; a date's own picture wins over a yearly one. Day pictures are part of the open calendar's settings, so they travel in backups and with the account. Pages that show one carry a Twemoji credit line. Settings can hide them all.
+: A picture on one date's day box, from the open-source Twemoji set, such as a cake on a birthday. It sits over the calendar background and the box's shading and under its text, on the year view and on PDF year and month pages, with its own transparency (60% unless changed, at most 90%). It can be on one date, or on the same month and day every year; a date's own picture wins over a yearly one. An **event type** can have a default picture, and an **event** can have its own picture or none, which applies to every date of a series. A day box shows the date's own picture if it has one (which can also be "no picture"), otherwise the picture of the first event on its first day that has one, its own or its type's, taking events in **position** order. Day pictures are part of the open calendar's settings, so they travel in backups and with the account. Pages that show one carry a Twemoji credit line. Settings can hide them all.
 _Avoid_: sticker, icon, decoration
 
 **Calendar background**
