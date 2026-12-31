@@ -130,6 +130,10 @@ _Avoid_: ignore, dismiss
 : The one-page summary of a planner year: headline numbers, charts, coming events, the longest multi-day events, and places. Its heading is a name the person picks, "Commander's View" until they change it.
 _Avoid_: dashboard, overview, stats page
 
+**Sitrep**
+: A situation report in the Command Center: the open calendar's events in a period (the next 7, 14 or 30 days, a month, the planner year, or chosen dates), grouped by day, with any holidays. An event is listed once, on its first day in the period; one that began earlier is marked as continuing. It can leave out event types, locations, notes and holidays, and is printed as a PDF or copied as plain text. Its choices are remembered in this browser, not in the calendar.
+_Avoid_: report, briefing, agenda
+
 **Location**
 : Where an event happens, as the person typed it or as Outlook sent it. Older events may carry it as a "Location:" first line in their notes.
 _Avoid_: address, venue

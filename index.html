@@ -369,6 +369,27 @@ input[type=number]{border:1px solid var(--line);border-radius:7px;background:var
 .wscale{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);margin-top:8px}
 .wscale i{width:18px;height:10px;border-radius:2px;background:var(--c)}
 .cclist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+/* sitrep: a printable list of events by day */
+.srctl{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end}
+.srctl .field{min-width:0}
+.srctl select,.srctl input[type=date]{width:auto}
+.srtypes{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.srtypes label{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:3px 10px 3px 8px;font-size:12px;cursor:pointer}
+.srtypes label:has(input:not(:checked)){opacity:.5;text-decoration:line-through}
+.srtypes i{width:9px;height:9px;border-radius:50%;background:var(--c)}
+.srtypes input{margin:0}
+.srbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:12px 0 4px;padding-top:10px;border-top:1px solid var(--line-soft)}
+.srbar .sp{flex:1}
+.srbar select{width:auto}
+.srsum{font-size:13px;color:var(--muted)}
+.srsum b{color:var(--ink)}
+.srlist{display:flex;flex-direction:column;gap:12px;margin-top:6px}
+#srMsg:empty{display:none}
+.srdh{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;background:var(--weekend);border-radius:6px;padding:5px 10px;font-size:13px}
+.srdh b{font-weight:700}
+.srdh .hbadge{font-size:11px;padding:1px 6px}
+.srlist .cclist small .srn{display:block;white-space:pre-wrap;color:var(--ink);opacity:.8;margin-top:2px}
+.srlist .cclist em{white-space:nowrap}
 .cclist li{border-top:1px solid var(--line-soft)}
 .cclist li:first-child{border-top:0}
 .cclist button{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:2px 10px;align-items:center;width:100%;border:0;background:none;padding:7px 2px;text-align:left;color:var(--ink)}
@@ -417,6 +438,26 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
     </div>
     <div class="tiles" id="ccTiles"></div>
     <div class="ccgrid">
+      <section class="panel wide" id="srPanel"><h3>Sitrep</h3><p class="ccsub">A situation report: the events in a period, day by day, to print or share.</p>
+        <div class="srctl">
+          <label class="field"><span>Period</span><select id="srPeriod">
+            <option value="d7">Next 7 days</option><option value="d14">Next 14 days</option><option value="d30">Next 30 days</option>
+            <option value="mThis">This month</option><option value="mNext">Next month</option><option value="year">This planner year</option><option value="custom">Choose dates…</option></select></label>
+          <label class="field" id="srFromW" hidden><span>From</span><input type="date" id="srFrom"></label>
+          <label class="field" id="srToW" hidden><span>Through</span><input type="date" id="srTo"></label>
+          <div class="field"><span class="lbl">Include</span><div class="inline">
+            <label class="check"><input type="checkbox" id="srLoc" checked> Locations</label>
+            <label class="check"><input type="checkbox" id="srNotes" checked> Notes</label>
+            <label class="check"><input type="checkbox" id="srHol" checked> Holidays</label></div></div>
+        </div>
+        <div class="srtypes" id="srTypes" role="group" aria-label="Event types to include"></div>
+        <div class="srbar"><span class="srsum" id="srSum" role="status"></span><span class="sp"></span>
+          <select id="srPaper" aria-label="Paper size"><option value="letter">Letter</option><option value="a4">A4</option><option value="legal">Legal</option></select>
+          <button class="btn" type="button" id="srCopy">Copy as text</button>
+          <button class="btn primary" type="button" id="srPdf">Download PDF</button></div>
+        <p class="msg" id="srMsg" role="status"></p>
+        <div class="srlist" id="srList"></div>
+      </section>
       <section class="panel wide"><h3>Events by month</h3><p class="ccsub">Each event counts once, in the month it starts.</p><div id="ccMonths"></div></section>
       <section class="panel"><h3>Event types</h3><p class="ccsub">Share of the year's events.</p><div id="ccTypes"></div></section>
       <section class="panel"><h3>Week by week</h3><p class="ccsub" id="ccWeeksSub"></p><div id="ccWeeks"></div></section>
@@ -1674,7 +1715,7 @@ function renderCommand() {
     tile('Days away', D.away, 'covered by multi-day events') +
     tile('Holidays', D.hol, 'days off on the holiday list') +
     tile(D.onHol ? '⚠ On a holiday' : 'On a holiday', D.onHol, D.onHol ? 'events to review' : 'none to review', D.onHol ? 'warn' : '');
-  renderMonthChart(D); renderTypeBar(D); renderWeekStrip(D); renderLists(D); renderPlaces(D);
+  renderMonthChart(D); renderTypeBar(D); renderWeekStrip(D); renderLists(D); renderPlaces(D); renderSitrep();
 }
 
 function renderMonthChart(D) {
@@ -1742,6 +1783,179 @@ function renderLists(D) {
   $('#ccLong').innerHTML = long.length ? long.map(o => occItem(o, plural(o.days, 'day'), [shortRange(o.date, o.last), locOf(o)].filter(Boolean).map(esc).join(' · '))).join('')
     : '<li class="note">No multi-day events. Set a last day on an event to make it span days.</li>';
 }
+
+/* ---------- Sitrep ----------
+   A situation report: the open calendar's events in a period, grouped by day, on screen and as a PDF or plain text.
+     sitrepData() → { from, to, label, days: [{ k, holiday, items: [occurrence] }], count, onHol, types }
+   An event is listed once, on its first day in the period (an event that began earlier is marked as continuing).
+   Its choices (period, dates, what to include, types left out, paper) are remembered in this browser. */
+const SR_KEY = 'yearplanner.sitrep';
+const SR = (() => { try { return { period: 'd7', loc: true, notes: true, hol: true, off: [], paper: 'letter', ...JSON.parse(localStorage.getItem(SR_KEY) || '{}') }; } catch { return { period: 'd7', loc: true, notes: true, hol: true, off: [], paper: 'letter' }; } })();
+const saveSR = () => { try { localStorage.setItem(SR_KEY, JSON.stringify(SR)); } catch {} };
+function sitrepRange() {
+  const t = new Date(), today = fmt(t), first = m => key(t.getFullYear(), t.getMonth() + m, 1);
+  switch (SR.period) {
+    case 'd14': return [today, addDays(today, 13)];
+    case 'd30': return [today, addDays(today, 29)];
+    case 'mThis': return [first(0), addDays(first(1), -1)];
+    case 'mNext': return [first(1), addDays(first(2), -1)];
+    case 'year': return pRange();
+    case 'custom': { const a = SR.from || today, b = SR.to || addDays(a, 6); return a <= b ? [a, b] : [b, a]; }
+    default: return [today, addDays(today, 6)];
+  }
+}
+const srTypeKey = o => typeOf(o)?.id || '';
+function sitrepData() {
+  const [from, to] = sitrepRange();
+  const all = expandAll(from, to).filter(o => o.last >= from && o.date <= to);
+  const types = new Map(); for (const o of all) { const t = typeOf(o); types.set(srTypeKey(o), { id: srTypeKey(o), name: t?.name || 'No type', color: t?.color || evColor(o) }); }
+  const shown = sortOcc(all.filter(o => !SR.off.includes(srTypeKey(o))));
+  const byDay = new Map();
+  for (const o of shown) { const k = o.date < from ? from : o.date; if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(o); }
+  const days = [];
+  for (let k = from; k <= to; k = addDays(k, 1)) {
+    const holiday = SR.hol ? holidayOn(k) : null, items = byDay.get(k) || [];
+    if (items.length || holiday) days.push({ k, holiday, items });
+    if (days.length > 2000) break;
+  }
+  return { from, to, days, count: shown.length, onHol: shown.filter(o => o.date >= from && conflictOf(o)).length, types: [...types.values()].sort((a, b) => a.name.localeCompare(b.name)) };
+}
+// the facts about one listed event, shared by the screen, the PDF and the text
+function srFacts(o, k) {
+  const cont = o.date < k, multi = o.days > 1;
+  const when = o.allDay ? (multi ? `All day, ${shortRange(o.date, o.last)}` : 'All day')
+    : `${fmtTime(o.start)}${o.end ? '–' + fmtTime(o.end) : ''}${multi ? `, ${shortRange(o.date, o.last)}` : ''}`;
+  const flags = [cont ? `continues from ${fmtDay(o.date)}` : '', multi && !cont ? plural(o.days, 'day') : '', conflictOf(o) && !cont ? `on ${o.holiday.name}` : '', o.recurring ? 'repeats' : ''].filter(Boolean);
+  return { when, type: typeOf(o)?.name || '', loc: SR.loc ? locOf(o) : '', notes: SR.notes ? notesOf(o).trim() : '', flags, warn: conflictOf(o) && !cont };
+}
+const srTitle = () => S.prefs.ccTitle || "Commander's View";
+const srPeriodText = (a, b) => a === b ? fmtDayLong(a) : `${fmtDayLong(a)} to ${fmtDayLong(b)}`;
+const fmtDayLong = k => { const d = parse(k); return `${WEEKDAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`; };
+function srSummary(D) {
+  const dd = D.days.filter(d => d.items.length).length;
+  return D.count ? `${plural(D.count, 'event')} on ${plural(dd, 'day')}${D.onHol ? ` · ⚠ ${D.onHol} on a holiday` : ''}` : 'No events in this period';
+}
+function renderSitrep() {
+  if (S.view !== 'command') return;
+  $('#srPeriod').value = SR.period;
+  $('#srFromW').hidden = $('#srToW').hidden = SR.period !== 'custom';
+  const D = sitrepData();
+  if (SR.period === 'custom') { $('#srFrom').value = D.from; $('#srTo').value = D.to; }
+  $('#srLoc').checked = SR.loc; $('#srNotes').checked = SR.notes; $('#srHol').checked = SR.hol; $('#srPaper').value = SR.paper;
+  $('#srTypes').innerHTML = D.types.length > 1 ? D.types.map(t => `<label><input type="checkbox" data-sr-type="${esc(t.id)}" ${SR.off.includes(t.id) ? '' : 'checked'}><i style="--c:${t.color}"></i>${esc(t.name)}</label>`).join('') : '';
+  $('#srSum').innerHTML = `<b>${esc(srPeriodText(D.from, D.to))}</b> · ${esc(srSummary(D))}`;
+  $('#srPdf').disabled = $('#srCopy').disabled = !D.days.length;
+  $('#srList').innerHTML = D.days.length ? D.days.map(d => `<div class="srday"><div class="srdh"><b>${esc(fmtDay(d.k))}</b>${d.holiday ? `<span class="hbadge">${esc(d.holiday.name)}</span>` : ''}</div>
+    <ul class="cclist">${d.items.length ? d.items.map(o => { const f = srFacts(o, d.k);
+      const sub = [f.type, f.loc, ...f.flags].filter(Boolean).map(esc).join(' · ') + (f.notes ? `<span class="srn">${esc(f.notes)}</span>` : '');
+      return `<li><button type="button" data-go="${o.date}" data-id="${esc(o.id)}" data-occ="${esc(o.occKey || '')}"><i style="--c:${evColor(o)}"></i><b>${f.warn ? '⚠ ' : ''}${esc(o.title)}</b><em>${esc(f.when.split(',')[0])}</em><small>${sub}</small></button></li>`; }).join('')
+      : '<li class="note" style="padding:6px 2px">No events</li>'}</ul></div>`).join('')
+    : '<p class="note">No events in this period. Choose another period, or include more event types.</p>';
+}
+function sitrepText(D) {
+  const L = [`${srTitle().toUpperCase()} · SITREP`, `Period: ${srPeriodText(D.from, D.to)}`, `Prepared: ${fmtDayLong(fmt(new Date()))} at ${fmtTime(hhmm(new Date()))}`];
+  if (Cal.list.length > 1) L.push(`Calendar: ${Cal.current.name}`);
+  L.push(srSummary(D), '');
+  for (const d of D.days) {
+    L.push(`${fmtDay(d.k).toUpperCase()}${d.holiday ? ` (${d.holiday.name})` : ''}`);
+    if (!d.items.length) L.push('  No events');
+    for (const o of d.items) {
+      const f = srFacts(o, d.k);
+      L.push(`  ${f.when}  ${f.warn ? '⚠ ' : ''}${o.title}${f.type ? ` [${f.type}]` : ''}${f.loc ? ` @ ${f.loc}` : ''}${f.flags.length ? ` (${f.flags.join('; ')})` : ''}`);
+      if (f.notes) for (const ln of f.notes.split('\n')) L.push(`      ${ln}`);
+    }
+    L.push('');
+  }
+  return L.join('\n').trim() + '\n';
+}
+// the report as a PDF: a heading, then each day with its events; a running footer with page numbers
+function sitrepPDF(D, paper) {
+  const { jsPDF } = window.jspdf, [pw, ph] = { letter: [612, 792], a4: [595.28, 841.89], legal: [612, 1008] }[paper] || [612, 792];
+  const doc = new jsPDF({ unit: 'pt', format: [pw, ph], orientation: 'portrait', compress: true });
+  const M = 46, W = pw - 2 * M, bottom = ph - M - 14, timeW = 92, textW = W - timeW - 10;
+  const ACC = [43, 92, 138], INK = [27, 37, 50], MUT = [100, 112, 128], LINE = [205, 212, 222], DAY = [236, 241, 247], WARN = [138, 83, 0];
+  const T = c => doc.setTextColor(...c), F = c => doc.setFillColor(...c), font = (st, z) => { doc.setFont('helvetica', st); doc.setFontSize(z); };
+  let y = M;
+  const head = cont => {
+    font('bold', cont ? 11 : 20); T(INK); doc.text(pdfText(srTitle()) + (cont ? ' (continued)' : ''), M, y + (cont ? 10 : 18));
+    font('bold', 9); T(ACC); doc.setCharSpace(2); doc.text('SITREP', pw - M, y + (cont ? 10 : 18), { align: 'right' }); doc.setCharSpace(0);
+    y += cont ? 18 : 30;
+    if (!cont) {
+      font('normal', 10); T(INK); doc.text(pdfText(`Period: ${srPeriodText(D.from, D.to)}`), M, y); y += 14;
+      T(MUT); doc.text(pdfText(`Prepared ${fmtDayLong(fmt(new Date()))} at ${fmtTime(hhmm(new Date()))}${Cal.list.length > 1 ? ` · Calendar: ${Cal.current.name}` : ''}${D.days.some(d => d.items.some(o => !o.allDay)) ? ` · Times in ${tzName(displayTz())} time` : ''}`), M, y); y += 14;
+      font('bold', 10); T(D.onHol ? WARN : INK); doc.text(pdfText(srSummary(D).replace('⚠ ', '')), M, y); y += 8;
+    }
+    doc.setDrawColor(...INK); doc.setLineWidth(cont ? .6 : 1.2); doc.line(M, y, pw - M, y); y += 14;
+  };
+  const room = h => { if (y + h > bottom) { doc.addPage([pw, ph], 'portrait'); y = M; head(true); } };
+  head(false);
+  if (!D.days.length) { font('normal', 11); T(MUT); doc.text('No events in this period.', M, y + 6); }
+  for (const d of D.days) {
+    room(22 + 30);
+    F(DAY); doc.rect(M, y - 11, W, 17, 'F');
+    font('bold', 10.5); T(INK); doc.text(pdfText(fmtDayLong(d.k)), M + 6, y + 1);
+    if (d.holiday) { font('bold', 9); T(ACC); doc.text(pdfText(d.holiday.name), pw - M - 6, y + 1, { align: 'right' }); }
+    y += 18;
+    if (!d.items.length) { font('normal', 9.5); T(MUT); doc.text('No events', M + timeW, y); y += 16; continue; }
+    for (const o of d.items) {
+      const f = srFacts(o, d.k);
+      font('bold', 10.5); const title = doc.splitTextToSize(pdfText((f.warn ? '! ' : '') + o.title), textW);
+      font('normal', 8.8); const meta = [f.type, f.loc, ...f.flags].filter(Boolean).join(' · '), metaL = meta ? doc.splitTextToSize(pdfText(meta), textW) : [];
+      const notesL = f.notes ? doc.splitTextToSize(pdfText(f.notes), textW).slice(0, 8) : [];
+      const h = title.length * 13 + metaL.length * 11 + notesL.length * 11 + 8;
+      room(h);
+      font('normal', 9.5); T(MUT); doc.splitTextToSize(pdfText(f.when), timeW - 4).slice(0, 3).forEach((ln, i) => doc.text(ln, M + 2, y + i * 11));
+      F(hexRgb(evColor(o))); doc.rect(M + timeW - 2, y - 7.5, 4, 8, 'F');
+      font('bold', 10.5); T(f.warn ? WARN : INK); title.forEach(ln => { doc.text(ln, M + timeW + 8, y); y += 13; });
+      font('normal', 8.8); T(MUT); metaL.forEach(ln => { doc.text(ln, M + timeW + 8, y - 1); y += 11; });
+      T(INK); notesL.forEach(ln => { doc.text(ln, M + timeW + 8, y - 1); y += 11; });
+      doc.setDrawColor(...LINE); doc.setLineWidth(.4); doc.line(M + timeW + 8, y - 4, pw - M, y - 4);
+      y += 6;
+    }
+    y += 4;
+  }
+  const n = doc.getNumberOfPages();
+  for (let i = 1; i <= n; i++) {
+    doc.setPage(i); font('normal', 8); T(MUT);
+    doc.text(pdfText(`${srTitle()} · Sitrep · ${srPeriodText(D.from, D.to)}`), M, ph - M + 6);
+    doc.text(`Page ${i} of ${n}`, pw - M, ph - M + 6, { align: 'right' });
+  }
+  return doc;
+}
+function srSet(patch) { Object.assign(SR, patch); saveSR(); $('#srMsg').textContent = ''; renderSitrep(); }
+$('#srPeriod').onchange = e => { const p = e.target.value; if (p === 'custom' && !SR.from) { const [a, b] = sitrepRange(); SR.from = a; SR.to = b; } srSet({ period: p }); };
+// moving the start past the end keeps the period's length; moving the end before the start makes it one day
+$('#srFrom').onchange = e => { const v = e.target.value; if (!v) return; const [a, b] = sitrepRange(); srSet({ from: v, to: v > b ? addDays(v, daysBetween(a, b)) : b }); };
+$('#srTo').onchange = e => { const v = e.target.value; if (!v) return; const [a] = sitrepRange(); srSet({ to: v, from: v < a ? v : a }); };
+$('#srLoc').onchange = e => srSet({ loc: e.target.checked });
+$('#srNotes').onchange = e => srSet({ notes: e.target.checked });
+$('#srHol').onchange = e => srSet({ hol: e.target.checked });
+$('#srPaper').onchange = e => srSet({ paper: e.target.value });
+$('#srTypes').addEventListener('change', e => { const id = e.target.dataset.srType; if (id === undefined) return; srSet({ off: e.target.checked ? SR.off.filter(x => x !== id) : [...SR.off, id] }); });
+$('#srCopy').onclick = async () => {
+  const text = sitrepText(sitrepData()), msg = $('#srMsg'); msg.className = 'msg';
+  try { await navigator.clipboard.writeText(text); msg.textContent = 'Copied. Paste it into an email, chat or document.'; }
+  catch {
+    const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0'; document.body.append(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch {} ta.remove();
+    msg.textContent = ok ? 'Copied. Paste it into an email, chat or document.' : 'Your browser didn’t allow copying. Download the PDF instead.';
+    if (!ok) msg.className = 'msg err';
+  }
+};
+$('#srPdf').onclick = async () => {
+  const msg = $('#srMsg'), btn = $('#srPdf'); msg.className = 'msg';
+  if (!window.jspdf) { msg.className = 'msg err'; msg.textContent = 'The PDF tool didn’t load. Check your connection and reload the page.'; return; }
+  btn.disabled = true;
+  try {
+    const D = sitrepData(), doc = sitrepPDF(D, SR.paper), name = `sitrep-${calSlug() ? calSlug() + '-' : ''}${D.from}${D.to !== D.from ? '-to-' + D.to : ''}.pdf`;
+    await saveFile(name, doc.output('blob'));
+    msg.textContent = `Saved ${name} (${plural(doc.getNumberOfPages(), 'page')}).`;
+  } catch (err) {
+    msg.textContent = err?.code === 'declined' ? 'Download cancelled.' : 'The download didn’t go through. Try again in a moment.';
+    if (err?.code !== 'declined') { msg.className = 'msg err'; console.error(err); }
+  }
+  btn.disabled = false;
+};
 
 // places: group events by location, then (only when the map is on) look each place up once on OpenStreetMap
 const GEO_KEY = 'yearplanner.geo';
@@ -4327,7 +4541,7 @@ $('#olExport').addEventListener('change', updateOutlookExport);
 $('#olExpGo').onclick = runOutlookExport;
 
 window.addEventListener('hashchange', route);
-window.__planner = { S, Store, Cal, dayPic, boxPic, evPic, emojiCode, openCalendar, createCalendar, deleteCalendar, bgLook, washed, dayBox, pRange, pLabel, pYearOf, pHolidays, buildPDF, render, planPages, readExport, writeExport, updateExportUI, holidays, expandAll, eventsOn, yearConflicts, buildICS: (l, h) => buildICS(l, h), parseICS };
+window.__planner = { S, Store, Cal, sitrepData, sitrepText, sitrepPDF, dayPic, boxPic, evPic, emojiCode, openCalendar, createCalendar, deleteCalendar, bgLook, washed, dayBox, pRange, pLabel, pYearOf, pHolidays, buildPDF, render, planPages, readExport, writeExport, updateExportUI, holidays, expandAll, eventsOn, yearConflicts, buildICS: (l, h) => buildICS(l, h), parseICS };
 initStore().then(() => { syncSettingsUI(); applyPrefs(); });
 updateCalUI(); syncSettingsUI(); applyPrefs(); route();
 })();
