@@ -72,13 +72,41 @@ test('copy as text and download as PDF', async ({ page, context }) => {
   expect(text).toContain('WED, MAR 3\n  9am–9:30am  Team sync [Team meeting] (repeats)\n  1pm–3pm  Quarterly review [Client meeting] @ Acme HQ\n      Bring the numbers.');
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.click('#srCopy');
-  await expect(page.locator('#srMsg')).toContainText('Copied');
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#srPdf')]);
+  await expect(page.locator('#srCopyMsg')).toContainText('Copied');
+  await page.click('#srPdf'); // opens the PDF drawer with its preview
+  await expect(page.locator('#srpLbl')).toHaveText('Page 1 of 1');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#srGo')]);
   expect(dl.suggestedFilename()).toBe('sitrep-2027-03-01-to-2027-03-07.pdf');
   await expect(page.locator('#srMsg')).toContainText('(1 page)');
-  // a long period runs onto more pages
+  // a whole year stays compact: about 100 events on a few pages, with a page that runs on
   await page.selectOption('#srPeriod', 'year');
   const pages = await page.evaluate(() => window.__planner.sitrepPDF(window.__planner.sitrepData(), 'letter').getNumberOfPages());
-  expect(pages).toBeGreaterThan(3);
+  expect(pages).toBeGreaterThan(1);
+  expect(pages).toBeLessThanOrEqual(4);
+  expect(errors).toEqual([]);
+});
+
+test('the PDF has a preview with pages and zoom, like Export PDF', async ({ page }) => {
+  const errors = await open(page);
+  await page.selectOption('#srPeriod', 'year');
+  await page.click('#srPdf');
+  await expect(page.locator('#srpLbl')).toHaveText(/^Page 1 of [2-4]$/);
+  const n = +(await page.textContent('#srpLbl')).split(' of ')[1];
+  expect(n).toBe(await page.evaluate(() => window.__planner.sitrepPDF(window.__planner.sitrepData(), 'letter').getNumberOfPages()));
+  await expect(page.locator('#srpZoomLbl')).toHaveText('Fit');
+  await page.click('#srpIn'); await page.click('#srpIn');
+  await expect(page.locator('#srpZoomLbl')).toHaveText(/%$/);
+  // turning the page keeps the zoom; Fit page goes back to the whole page
+  await page.click('#srpFwd');
+  await expect(page.locator('#srpLbl')).toHaveText(`Page 2 of ${n}`);
+  await expect(page.locator('#srpZoomLbl')).toHaveText(/%$/);
+  await page.click('#srpFit');
+  await expect(page.locator('#srpZoomLbl')).toHaveText('Fit');
+  // the paper size changes the preview and the page count can follow
+  await page.selectOption('#srPaper', 'legal');
+  await expect(page.locator('#srpLbl')).toHaveText(new RegExp(`of ${await page.evaluate(() => window.__planner.sitrepPDF(window.__planner.sitrepData(), 'legal').getNumberOfPages())}$`));
+  // something is drawn
+  const inked = await page.evaluate(() => { const c = document.querySelector('#srpCanvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let k = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 200) k++; return k; });
+  expect(inked).toBeGreaterThan(100);
   expect(errors).toEqual([]);
 });
