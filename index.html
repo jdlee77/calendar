@@ -258,15 +258,22 @@ input[type=color]{width:44px;height:34px;border:1px solid var(--line);border-rad
 .xpbar .btn{padding:4px 10px;min-height:0}
 .xpbar .btn[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 #xpLbl{font-weight:600;font-variant-numeric:tabular-nums;min-width:12ch;text-align:center}
-.xpstage{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center}
-.xpstage canvas{background:#fff;box-shadow:0 6px 28px rgba(0,0,0,.35);border-radius:2px;max-width:100%}
+.xpstage{position:relative;flex:1;min-height:0;width:100%;display:flex;overflow:hidden;overscroll-behavior:contain}
+/* the page; when zoomed it is bigger than the stage, which then scrolls, and the canvas covers only the part in view */
+.xpsizer{position:relative;flex:none;margin:auto;background:#fff;box-shadow:0 6px 28px rgba(0,0,0,.35);border-radius:2px}
+.xpsizer canvas{position:absolute;left:0;top:0;display:block}
+.xpstage.zoomed{overflow:auto;cursor:grab}
+.xpstage.zoomed.panning{cursor:grabbing;user-select:none}
+.xpzoom{display:inline-flex;align-items:center;gap:2px;padding-left:8px;border-left:1px solid var(--line)}
+#xpZoomLbl{font-weight:600;font-variant-numeric:tabular-nums;min-width:5.5ch;text-align:center;font-size:12px}
 .xpmsg{color:#fff;font-size:14px;text-align:center;max-width:40ch}
 .xpnote{margin:0;font-size:12px;color:#fff;text-align:center;background:rgba(10,18,28,.72);border-radius:999px;padding:4px 12px}
 .xpnote:empty{display:none}
 .drawer .xprev{flex:none;align-items:stretch;position:sticky;top:calc(-18px - env(safe-area-inset-top,0px));z-index:2;background:var(--paper);margin:0 -18px;padding:8px 18px 10px;border-bottom:1px solid var(--line-soft);gap:8px}
 .drawer .xpstage{flex:none;height:min(34vh,var(--xph,34vh));background:var(--weekend);border-radius:8px;padding:10px}
 .drawer .xpmsg,.drawer .xpnote{color:var(--muted);background:none;padding:0}
-.drawer .xpbar{box-shadow:none;border:1px solid var(--line);align-self:center}
+.drawer .xpbar{box-shadow:none;border:1px solid var(--line);align-self:center;border-radius:14px}
+.drawer .xpzoom{border-left:0;padding-left:0}
 .presets{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .preset{position:relative;display:block}
 .preset input{position:absolute;opacity:0;inset:0}
@@ -681,8 +688,15 @@ details.ccdet summary{font-size:12px;color:var(--accent);font-weight:600;margin-
       <span id="xpLbl" aria-live="polite"></span>
       <button type="button" class="btn ghost" id="xpFwd" aria-label="Next page">›</button>
       <span id="xpJump"></span>
+      <span class="xpzoom" role="group" aria-label="Zoom">
+        <button type="button" class="btn ghost" id="xpOut" aria-label="Zoom out" title="Zoom out (−)">−</button>
+        <span id="xpZoomLbl" aria-live="polite" title="Size compared with the printed page">Fit</span>
+        <button type="button" class="btn ghost" id="xpIn" aria-label="Zoom in" title="Zoom in (+)">+</button>
+        <button type="button" class="btn ghost" id="xpActual" title="Show the page at its printed size">Actual size</button>
+        <button type="button" class="btn ghost" id="xpFit" title="Show the whole page (0)">Fit page</button>
+      </span>
     </div>
-    <div class="xpstage" id="xpStage"><canvas id="xpCanvas"></canvas><p class="xpmsg" id="xpMsg" hidden></p></div>
+    <div class="xpstage" id="xpStage" tabindex="-1"><div class="xpsizer" id="xpSizer"><canvas id="xpCanvas"></canvas></div><p class="xpmsg" id="xpMsg" hidden></p></div>
     <p class="xpnote" id="xpNote"></p>
   </div>
   <aside class="drawer wide" role="dialog" aria-labelledby="expH">
@@ -2277,9 +2291,10 @@ class CanvasDoc {
   GState = class { constructor(o) { Object.assign(this, o); } };
   setGState(g) { this.c.globalAlpha = g.opacity ?? 1; }
   addImage(src, fmt, x, y, w, h) { const im = bgImgEl(src); if (im?.complete && im.naturalWidth) this.c.drawImage(im, x, y, w, h); }
-  constructor(canvas, scale) {
+  // dx, dy: the canvas's top-left corner on the scaled page, in canvas pixels (a zoomed preview draws only what's in view)
+  constructor(canvas, scale, dx = 0, dy = 0) {
     this.m = CanvasDoc.measure ||= new window.jspdf.jsPDF({ unit: 'pt', format: [612, 792] });
-    this.c = canvas.getContext('2d'); this.c.setTransform(scale, 0, 0, scale, 0, 0);
+    this.c = canvas.getContext('2d'); this.c.setTransform(scale, 0, 0, scale, -dx, -dy);
     this.font = ['helvetica', 'normal']; this.size = 16; this.cs = 0; this.fill = this.ink = this.draw = '#000'; this.lw = .2; this.dash = [];
   }
   setFont(f, st = 'normal') { this.font = [f, st]; this.m.setFont(f, st); }
@@ -2308,12 +2323,13 @@ class CanvasDoc {
   link() {} addPage() {} setDisplayMode() {}
 }
 
-// With view = { canvas, scale, page }, draws only that page onto the canvas (the live preview) and returns the page plan.
+// With view = { canvas, scale, page, dx, dy }, draws only that page onto the canvas (the live preview) and returns the
+// page plan. dx and dy shift the page so a zoomed preview can draw just the part in view.
 function buildPDF(o, view) {
   textK = TEXT_SCALE[o.textSize] || 1;
   const { jsPDF } = window.jspdf;
   const [w, h] = paperPts(o);
-  const doc = view ? new CanvasDoc(view.canvas, view.scale) : new jsPDF({ unit: 'pt', format: [w, h], orientation: w > h ? 'landscape' : 'portrait', compress: true });
+  const doc = view ? new CanvasDoc(view.canvas, view.scale, view.dx, view.dy) : new jsPDF({ unit: 'pt', format: [w, h], orientation: w > h ? 'landscape' : 'portrait', compress: true });
   const hol = pHolidays(), ev = byDate(), ws = S.prefs.weekStart, MN = i => MONTHS[pMonth(S.year, i).m], MY = i => pMonth(S.year, i).y;
   const pages = planPages(o, ev);
   const yearPage = o.year ? 1 : null, monthPage = {}, dayPage = {};
@@ -2857,7 +2873,7 @@ $('#cfList').addEventListener('click', async e => {
   if (act === 'keep') await keepOccurrence(o); else await moveOccurrence(o, act);
   renderConflicts(); render();
 });
-$('#openExport').onclick = () => { $('#xMsg').textContent = ''; $('#xTypeShade').checked = S.prefs.typeShade; $('#xWeekNums').checked = !!S.prefs.weekNums; updateExportUI(); open('export'); };
+$('#openExport').onclick = () => { XP.z = 1; $('#xMsg').textContent = ''; $('#xTypeShade').checked = S.prefs.typeShade; $('#xWeekNums').checked = !!S.prefs.weekNums; updateExportUI(); open('export'); };
 $$('.scrim').forEach(s => { s.addEventListener('click', e => { if (e.target === s) s.hidden = true; }); s.querySelector('.close').onclick = () => s.hidden = true; });
 
 $('#sHolColor').oninput = e => setPref({ holColor: e.target.value });
@@ -3011,7 +3027,10 @@ function updateExportUI() {
   try { localStorage.setItem(XKEY, JSON.stringify(o)); } catch {}
 }
 /* live preview */
-const XP = { page: 0, want: null, timer: 0 };
+// z: zoom compared with the whole page fitting the stage (1 = fit); k: CSS pixels per point at fit
+const XP = { page: 0, want: null, timer: 0, z: 1, k: 1, o: null, i: 0, w: 0, h: 0, raf: 0 };
+const PT_PX = 96 / 72;            // CSS pixels per point at the printed size ("Actual size")
+const ZOOM_MAX_PRINT = 4;          // the closest zoom: 400% of the printed size
 const pageId = p => p ? `${p.t}:${p.m ?? ''}:${p.k ?? ''}` : '';
 function pageName(p) {
   if (p.t === 'year') return `${pLabel()} at a glance`;
@@ -3029,7 +3048,7 @@ function drawPreview() {
   if ($('#export').hidden) return;
   placePreview();
   const o = readExport(), cv = $('#xpCanvas'), msg = $('#xpMsg');
-  const say = t => { cv.hidden = true; msg.hidden = false; msg.textContent = t; $('#xpLbl').textContent = 'No pages'; $('#xpJump').replaceChildren(); $('#xpBack').disabled = $('#xpFwd').disabled = true; $('#xpNote').textContent = ''; };
+  const say = t => { cv.hidden = true; $('#xpSizer').hidden = true; msg.hidden = false; updateZoomUI(true); msg.textContent = t; $('#xpLbl').textContent = 'No pages'; $('#xpJump').replaceChildren(); $('#xpBack').disabled = $('#xpFwd').disabled = true; $('#xpNote').textContent = ''; };
   if (!window.jspdf) return say('The preview needs the PDF tool, which didn’t load. Check your connection and reload the page.');
   const problem = paperProblem(o); if (problem) return say(problem);
   const pages = planPages(o, byDate());
@@ -3043,12 +3062,14 @@ function drawPreview() {
   const availW = stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   if ($('#xPrev').closest('.drawer')) stage.style.setProperty('--xph', `${Math.round(availW * h / w) + 20}px`);
   const availH = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-  const k = Math.max(.01, Math.min(availW / w, availH / h)), dpr = Math.min(3, devicePixelRatio || 1);
-  cv.width = Math.round(w * k * dpr); cv.height = Math.round(h * k * dpr);
-  cv.style.width = Math.round(w * k) + 'px'; cv.style.height = Math.round(h * k) + 'px';
-  cv.hidden = false; msg.hidden = true;
-  const ctx = cv.getContext('2d'); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
-  try { buildPDF(o, { canvas: cv, scale: k * dpr, page: i }); } catch (err) { console.error(err); return say('This page couldn’t be previewed.'); }
+  const k = Math.max(.01, Math.min(availW / w, availH / h));
+  // keep the same spot in the middle of the view when the paper or the page changes size
+  const mid = XP.z > 1 && XP.w ? viewCentre() : null;
+  Object.assign(XP, { o, i, w, h, k });
+  XP.z = Math.min(XP.z, zoomMax());
+  layoutPreview(mid);
+  cv.hidden = false; msg.hidden = true; $('#xpSizer').hidden = false;
+  if (!paintPreview()) return say('This page couldn’t be previewed.');
   $('#xpLbl').textContent = `Page ${i + 1} of ${pages.length}`;
   $('#xpBack').disabled = i === 0; $('#xpFwd').disabled = i === pages.length - 1;
   const kinds = [['year', 'Year'], ['month', 'Months'], ['day', 'Days']].filter(([t]) => pages.some(p => p.t === t));
@@ -3058,14 +3079,108 @@ function drawPreview() {
     b.onclick = () => { XP.page = pages.findIndex(p => p.t === t); drawPreview(); };
     return b;
   }) : []));
-  $('#xpNote').textContent = `${pageName(pages[i])}. Shown to scale; fonts can differ slightly in the PDF.`;
+  $('#xpNote').textContent = `${pageName(pages[i])}. ${XP.z > 1 ? 'Drag or scroll to move around; Fit page shows all of it.' : 'Shown to scale; zoom in to check the fine details.'} Fonts can differ slightly in the PDF.`;
   // on phones the preview is pinned to the top of the drawer: scrolling an option into view must stop below it
   const drawer = $('#export .drawer'), pinned = !!$('#xPrev').closest('.drawer');
   drawer.style.scrollPaddingTop = pinned ? $('#xPrev').offsetHeight + 'px' : '';
 }
+// the page at the zoom: its size on screen and where the stage is scrolled to
+const zoomMax = () => Math.max(1, ZOOM_MAX_PRINT * PT_PX / XP.k);
+const printPct = () => Math.round(XP.k * XP.z / PT_PX * 100);
+function viewCentre() {
+  // the point of the page (in points) at the middle of the stage
+  const st = $('#xpStage'), sz = $('#xpSizer'), sc = XP.k * XP.z;
+  return { x: (st.scrollLeft + st.clientWidth / 2 - sz.offsetLeft) / sc, y: (st.scrollTop + st.clientHeight / 2 - sz.offsetTop) / sc };
+}
+function layoutPreview(focus) {
+  const st = $('#xpStage'), sz = $('#xpSizer'), sc = XP.k * XP.z;
+  st.classList.toggle('zoomed', XP.z > 1);
+  sz.style.width = Math.round(XP.w * sc) + 'px'; sz.style.height = Math.round(XP.h * sc) + 'px';
+  // focus: { x, y } in points to put at the stage point { ax, ay } (the middle when not given)
+  if (XP.z > 1 && focus) {
+    const ax = focus.ax ?? st.clientWidth / 2, ay = focus.ay ?? st.clientHeight / 2;
+    st.scrollLeft = focus.x * sc + sz.offsetLeft - ax; st.scrollTop = focus.y * sc + sz.offsetTop - ay;
+  }
+  if (XP.z === 1) { st.scrollLeft = 0; st.scrollTop = 0; }
+  updateZoomUI();
+}
+// draw the part of the page that is in view, sharp at this zoom; false when it couldn't be drawn
+function paintPreview() {
+  if (!XP.o) return false;
+  const st = $('#xpStage'), sz = $('#xpSizer'), cv = $('#xpCanvas'), sc = XP.k * XP.z, dpr = Math.min(3, devicePixelRatio || 1);
+  const pw = Math.round(XP.w * sc), ph = Math.round(XP.h * sc);
+  const vx = Math.max(0, Math.min(pw, st.scrollLeft - sz.offsetLeft)), vy = Math.max(0, Math.min(ph, st.scrollTop - sz.offsetTop));
+  const vw = Math.max(1, Math.min(pw - vx, st.clientWidth)), vh = Math.max(1, Math.min(ph - vy, st.clientHeight));
+  cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr);
+  cv.style.width = vw + 'px'; cv.style.height = vh + 'px'; cv.style.left = vx + 'px'; cv.style.top = vy + 'px';
+  const ctx = cv.getContext('2d'); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+  try { buildPDF(XP.o, { canvas: cv, scale: sc * dpr, page: XP.i, dx: vx * dpr, dy: vy * dpr }); return true; }
+  catch (err) { console.error(err); return false; }
+}
+function updateZoomUI(off) {
+  const max = XP.k ? zoomMax() : 1;
+  $('#xpZoomLbl').textContent = off ? '–' : XP.z > 1 ? `${printPct()}%` : 'Fit';
+  $('#xpZoomLbl').title = off ? '' : `${printPct()}% of the printed size`;
+  $('#xpOut').disabled = off || XP.z <= 1; $('#xpFit').disabled = off || XP.z <= 1;
+  $('#xpIn').disabled = off || XP.z >= max - 1e-6;
+  $('#xpActual').disabled = off || Math.abs(printPct() - 100) < 1 || PT_PX / XP.k < 1;
+}
+// change the zoom, keeping the page point under { ax, ay } (stage pixels; the middle when not given) where it is
+function setZoom(z, anchor = {}) {
+  if (!XP.o) return;
+  const st = $('#xpStage'), sz = $('#xpSizer'), sc = XP.k * XP.z;
+  const ax = anchor.ax ?? st.clientWidth / 2, ay = anchor.ay ?? st.clientHeight / 2;
+  const pt = { x: (st.scrollLeft + ax - sz.offsetLeft) / sc, y: (st.scrollTop + ay - sz.offsetTop) / sc, ax, ay };
+  const nz = Math.max(1, Math.min(zoomMax(), z));
+  if (Math.abs(nz - XP.z) < 1e-6) return;
+  const was = XP.z > 1;
+  XP.z = nz;
+  layoutPreview(pt);
+  paintPreview();
+  if (was !== (XP.z > 1)) drawPreview(); // the note below the preview changes
+}
+const ZOOM_STEP = 1.5;
+const zoomIn = a => setZoom(XP.z * ZOOM_STEP, a), zoomOut = a => setZoom(XP.z / ZOOM_STEP, a), zoomFit = () => setZoom(1);
+const queuePaint = () => { if (!XP.raf) XP.raf = requestAnimationFrame(() => { XP.raf = 0; paintPreview(); }); };
+$('#xpIn').onclick = () => zoomIn();
+$('#xpOut').onclick = () => zoomOut();
+$('#xpFit').onclick = zoomFit;
+$('#xpActual').onclick = () => setZoom(PT_PX / XP.k);
+$('#xpStage').addEventListener('scroll', queuePaint);
+// ctrl/⌘ + wheel, and a trackpad pinch, zoom around the pointer
+$('#xpStage').addEventListener('wheel', e => {
+  if (!e.ctrlKey && !e.metaKey) return;
+  e.preventDefault();
+  const r = $('#xpStage').getBoundingClientRect();
+  setZoom(XP.z * Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0025)), { ax: e.clientX - r.left, ay: e.clientY - r.top });
+}, { passive: false });
+// double-click zooms in on that spot; shift + double-click zooms out
+$('#xpStage').addEventListener('dblclick', e => {
+  const r = $('#xpStage').getBoundingClientRect(), a = { ax: e.clientX - r.left, ay: e.clientY - r.top };
+  e.shiftKey ? zoomOut(a) : zoomIn(a);
+});
+// drag to move around a zoomed page
+let pan = null;
+$('#xpStage').addEventListener('pointerdown', e => {
+  if (XP.z <= 1 || e.button !== 0 || e.pointerType === 'touch') return;
+  const st = $('#xpStage'); pan = { x: e.clientX, y: e.clientY, l: st.scrollLeft, t: st.scrollTop, id: e.pointerId };
+  st.setPointerCapture(e.pointerId); st.classList.add('panning');
+});
+$('#xpStage').addEventListener('pointermove', e => { if (pan && e.pointerId === pan.id) { const st = $('#xpStage'); st.scrollLeft = pan.l - (e.clientX - pan.x); st.scrollTop = pan.t - (e.clientY - pan.y); } });
+const endPan = e => { if (pan && e.pointerId === pan.id) { pan = null; $('#xpStage').classList.remove('panning'); } };
+$('#xpStage').addEventListener('pointerup', endPan);
+$('#xpStage').addEventListener('pointercancel', endPan);
 $('#xpBack').onclick = () => { XP.page--; drawPreview(); };
 $('#xpFwd').onclick = () => { XP.page++; drawPreview(); };
-$('#xPrev').addEventListener('keydown', e => { if (e.key === 'ArrowLeft' && !$('#xpBack').disabled) { e.preventDefault(); $('#xpBack').click(); } if (e.key === 'ArrowRight' && !$('#xpFwd').disabled) { e.preventDefault(); $('#xpFwd').click(); } });
+$('#xPrev').addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  // with a zoomed page, the arrow keys scroll it; otherwise they turn pages
+  if (XP.z <= 1 && e.key === 'ArrowLeft' && !$('#xpBack').disabled) { e.preventDefault(); $('#xpBack').click(); }
+  if (XP.z <= 1 && e.key === 'ArrowRight' && !$('#xpFwd').disabled) { e.preventDefault(); $('#xpFwd').click(); }
+  if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomIn(); }
+  if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomOut(); }
+  if (e.key === '0') { e.preventDefault(); zoomFit(); }
+});
 addEventListener('resize', () => { if (!$('#export').hidden) queuePreview(); });
 $('#xPresets').addEventListener('change', e => {
   const p = PRESETS[e.target.value]; if (!p) { updateExportUI(); return; }
